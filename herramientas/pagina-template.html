@@ -183,6 +183,12 @@ mark{background:transparent;color:var(--accent);font-weight:800}
 .medw select.on{border-color:var(--ink);font-weight:700}
 .medw select{flex:1;min-width:0;font-size:15px;padding:7px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 .medw button{border:0;background:var(--chip);color:var(--ink);border-radius:50%;width:32px;height:32px;font-size:18px}
+.cpy{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:3px 8px;margin:-3px 0 -3px -8px;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.cpy:active{background:var(--chip)}
+.cpy b{font-weight:700;color:var(--ink);letter-spacing:.2px}
+.cpyi{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--chip);color:var(--ink)}
+#cpyToast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#1a1a1a;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:999;max-width:90vw;text-align:center}
+#cpyToast.show{opacity:1;transform:translate(-50%,0)}
 </style>
 </head>
 <body>
@@ -291,6 +297,16 @@ function medida(nombre){
   return {k: f(x)+"x"+f(y), area: x*y, alt: [f(a)+"x"+f(b), f(b)+"x"+f(a), String(a)+"x"+String(b), String(b)+"x"+String(a)]};
 }
 let med = "all", mar = "all";
+// Código copiable: un toque copia el código exacto (sin espacios)
+function codBtn(c){ const k = String(c==null?"":c).trim(); return k ? `<button type="button" class="cpy" data-cod="${esc(k)}" aria-label="Copiar código ${esc(k)}">Cód. <b>${esc(k)}</b> <span class="cpyi">⧉ copiar</span></button>` : "Cód. –"; }
+function copiar(t){
+  const ok = ()=>toastCpy("Código copiado: "+t);
+  const viejo = ()=>{ const a=document.createElement("textarea"); a.value=t; a.setAttribute("readonly",""); a.style.position="fixed"; a.style.opacity="0"; document.body.appendChild(a); a.select(); a.setSelectionRange(0,t.length); let r=false; try{ r=document.execCommand("copy"); }catch(e){} a.remove(); r ? ok() : toastCpy("No se pudo copiar"); };
+  try { if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(t).then(ok, viejo); else viejo(); } catch(e){ viejo(); }
+}
+let cpyT;
+function toastCpy(msg){ let el=document.getElementById("cpyToast"); if(!el){ el=document.createElement("div"); el.id="cpyToast"; document.body.appendChild(el); } el.textContent=msg; el.className="show"; clearTimeout(cpyT); cpyT=setTimeout(()=>el.className="",1600); }
+if (typeof document!=="undefined" && document.addEventListener) document.addEventListener("click", e=>{ const b = e.target.closest && e.target.closest(".cpy"); if (!b) return; e.preventDefault(); e.stopPropagation(); copiar(b.dataset.cod); }, true);
 // Nombre de marca prolijo (el Excel la trae cortada)
 const MARCAS = {"LUME CERAMICA L":"LM (Lume)","QUEIJA. PEIRANO":"Peirano","SAINT GOBAIN":"Weber","KARINA PISOS E":"Karina","GABRIELLA REVES":"Gabriella","PIAZZA HIDROSAN":"Piazza","JOHNSON ACEROS":"Johnson","PRINGLES SAN LU":"Pringles San Luis","BEIJING RIVERLA":"Beijing","HOME NAVARRO AC":"Home Navarro Ache","CERAMICAS ACUAR":"Acuarela","LAVAICA CERAMIC":"Lavaica","MOSAICOS KRYSTA":"Mosaicos Krystal","ROCA VIEJO":"Roca","AB ABRASIVOS SR":"AB Abrasivos","SAN LZO":"San Lorenzo","INSUMOS":"Insumos internos","ADMINISTRACION":"Administración","RGO VISION SRL":"RGO Vision","CGPACHECO":"CG Pacheco","FV":"FV","SPL":"SPL"};
 function marcaN(m){ m = String(m||"").trim(); if (!m) return ""; if (MARCAS[m.toUpperCase()]) return MARCAS[m.toUpperCase()]; return m.toLowerCase().replace(/(^|[\s.])([a-záéíóúñ])/g,(x,a,b)=>a+b.toUpperCase()); }
@@ -432,7 +448,7 @@ function cardHtml(p, words){
   if (filter==="mega"){ locs = locs.filter(l=>l.rank===2); st = `<span class="status st-warn">Hay en Dep Mega</span>`; }
   return `<div class="card">
     <div class="name">${highlight(p.nombre, words)}${p.of?` <span class="ofb">(OFERTA -${fmt(p.of.pct,1)}%)</span>`:""}${p.disc?`<span class="disc">DISCONTINUO</span>`:""}${p.nuevo?`<span class="badge b-new">NUEVO</span>`:""}${p.cambio?`<span class="badge b-pre">PRECIO ACTUALIZADO</span>`:""}</div>
-    <div class="code">Cód. ${esc(p.codigo||"–")}${p.marca?" · "+esc(p.marca):""}</div>
+    <div class="code">${codBtn(p.codigo)}${p.marca?" · "+esc(p.marca):""}</div>
     ${priceHtml(p)}${p.cambio?`<div class="pch">Precio anterior: ${money(p.cambio.a)} → ahora ${money(p.cambio.b)} (${p.cambio.b>p.cambio.a?"+":""}${fmt((p.cambio.b/p.cambio.a-1)*100,1)}%)</div>`:""}${p.of&&p.of.fin?`<div class="ofin">Oferta válida hasta el ${p.of.fin.slice(8,10)}/${p.of.fin.slice(5,7)}/${p.of.fin.slice(0,4)}</div>`:""}${st}${locs.map(l=>locHtml(p,l)).join("")}
     ${p.pm||p.of?`<button class="addq${inCot(p.codigo)?" in":""}" data-code="${esc(p.codigo)}">${inCot(p.codigo)?"✓ En la cotización — ver":"+ Cotizar"}</button>`:""}</div>`;
 }
@@ -661,7 +677,7 @@ function mercCard(m, words){
   const ords = m.ord.filter(o=>o.rr>0).map(o=>`<div class="mo"><span>Orden ${esc(o.nro.replace(/^0+/,""))||"–"} · ${o.f?fFecha(o.f):"sin fecha"}</span><b>${fmt(o.rr,0)} ${u(o.rr)}</b></div>`).join("");
   return `<div class="card">
     <div class="name">${highlight(m.n, words)}</div>
-    <div class="code">Cód. ${esc(m.c||"–")}${m.marca?" · "+esc(m.marca):""}</div>
+    <div class="code">${codBtn(m.c)}${m.marca?" · "+esc(m.marca):""}</div>
     <div class="mbig"><span>Llegan</span><b>${fmt(m.rr,0)} ${u(m.rr)}</b>${m.mc?`<small>${fmt(m.rr*m.mc)} m²</small>`:""}</div>
     ${ent}
     <div class="mdet">Comprado ${fmt(m.comp,0)} · ya recibido ${fmt(m.rec,0)}${m.cpr?` · <b>comprometido ${fmt(m.cpr,0)}</b>`:""}</div>
