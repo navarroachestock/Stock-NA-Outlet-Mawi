@@ -189,6 +189,7 @@ mark{background:transparent;color:var(--accent);font-weight:800}
 .cpyi{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--chip);color:var(--ink)}
 #cpyToast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);background:#1a1a1a;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:.2s;z-index:999;max-width:90vw;text-align:center}
 #cpyToast.show{opacity:1;transform:translate(-50%,0)}
+.subir{display:block;margin-top:4px;padding:4px 10px;border-radius:999px;background:#1f5fbf;color:#fff;font-weight:700;text-align:center;text-decoration:none;font-size:12px;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -196,7 +197,8 @@ mark{background:transparent;color:var(--accent);font-weight:800}
   <header>
     <div class="top">
       <h1>Stock <span>Navarro Ache</span></h1>
-      <div class="upd" id="upd">Cargando…</div>
+      <div style="display:flex;flex-direction:column;align-items:flex-end"><div class="upd" id="upd">Cargando…</div>
+      <a id="subirBtn" class="subir" href="subir.html" style="display:none">⬆️ Subir Excel</a></div>
     </div>
     <div class="search">
       <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -721,6 +723,8 @@ function openNov(){
     document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x.dataset.f==="all")); document.querySelectorAll(".cat").forEach(x=>x.classList.toggle("on",x.dataset.c==="all")); render(); window.scrollTo(0,0); });
 }
 $("#novBtn").onclick = openNov;
+// Botón de subida: solo aparece en los dispositivos donde se guardó la clave de GitHub (subir.html)
+try { if (localStorage.getItem("na_stock_token")) $("#subirBtn").style.display = "block"; } catch(e){}
 function fillMed(){
   const c = new Map(); for (const p of products){ if (!p.med || !p.any || (mar!=="all" && p.mar!==mar)) continue; const o = c.get(p.med)||{n:0,area:p.area}; o.n++; c.set(p.med,o); }
   const opts = [...c.entries()].sort((a,b)=>a[1].area-b[1].area || a[0].localeCompare(b[0]));

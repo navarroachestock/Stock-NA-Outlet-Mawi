@@ -41,8 +41,11 @@ a{color:var(--acc)}
 
   <div class="box" id="boxToken">
     <h2>1. Clave de GitHub</h2>
-    <div id="tokOk" style="display:none"><span class="ok">✓ Clave guardada en este navegador.</span> <button class="btn sec" id="tokChange" style="padding:6px 12px;font-size:14px">Cambiar</button></div>
+    <div id="tokOk" style="display:none"><span class="ok">✓ Clave guardada en este navegador<span id="tokWho"></span>.</span> <button class="btn sec" id="tokChange" style="padding:6px 12px;font-size:14px">Cambiar</button>
+      <div id="whoFix" style="display:none;margin-top:10px"><label for="who2">Falta tu nombre (queda registrado quién sube cada Excel)</label><div class="row" style="margin-top:0"><input type="text" id="who2" placeholder="Ej: Francisco" style="flex:1"><button class="btn" id="who2Save">Guardar</button></div></div></div>
     <div id="tokForm">
+      <label for="who">Tu nombre</label>
+      <input type="text" id="who" autocomplete="name" placeholder="Ej: Francisco" style="margin-bottom:10px">
       <label for="tok">Pegá tu clave (empieza con github_pat_)</label>
       <input type="password" id="tok" autocomplete="off" placeholder="github_pat_…">
       <div class="row"><button class="btn" id="tokSave">Guardar</button><span id="tokMsg" class="mut"></span></div>
@@ -56,6 +59,11 @@ a{color:var(--acc)}
     <div id="res"></div>
   </div>
 
+  <div class="box" id="boxHist" style="display:none">
+    <h2>Últimas actualizaciones</h2>
+    <div id="hist" class="mut">Cargando…</div>
+  </div>
+
   <p class="mut">Link de la página de stock: <a href="./" target="_blank">abrir</a></p>
 </main>
 <script>
@@ -65,20 +73,31 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=(n,d=0)=>Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:d,minimumFractionDigits:d});
 const fmtP=n=>"$"+Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:2});
 const LS="na_stock_token";
-let TOKEN=""; try{ TOKEN=localStorage.getItem(LS)||""; }catch(e){}
+let TOKEN="", WHO=""; try{ TOKEN=localStorage.getItem(LS)||""; WHO=localStorage.getItem(LS+"_who")||""; }catch(e){}
 
-function showTok(){ $("#tokOk").style.display=TOKEN?"block":"none"; $("#tokForm").style.display=TOKEN?"none":"block"; }
+function showTok(){ $("#tokOk").style.display=TOKEN?"block":"none"; $("#tokForm").style.display=TOKEN?"none":"block"; $("#tokWho").textContent=WHO?` (${WHO})`:""; $("#whoFix").style.display=(TOKEN&&!WHO)?"block":"none"; $("#who").value=WHO; if(TOKEN) historial(); }
+$("#who2Save").onclick=()=>{ const w=$("#who2").value.trim(); if(!w) return; WHO=w; try{localStorage.setItem(LS+"_who",w)}catch(e){} showTok(); };
+async function historial(){
+  $("#boxHist").style.display="block";
+  try{
+    const cs=await gh(`/commits?path=index.html&sha=${BRANCH}&per_page=10`);
+    $("#hist").innerHTML=`<ul>${cs.map(c=>{ const m=c.commit.message.split("\n")[0]; const quien=(m.match(/— subido por (.+)$/)||[])[1]||(/Claude-Session/.test(c.commit.message)?"Claude":"(sin nombre)"); const d=new Date(c.commit.author.date);
+      return `<li><b>${d.toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit"})} ${d.toLocaleTimeString("es-AR",{hour:"2-digit",minute:"2-digit"})}</b> · ${esc(quien)} <span class="mut">· ${esc(m.replace(/ — subido por .+$/,""))}</span></li>`; }).join("")}</ul>`;
+  }catch(e){ $("#hist").textContent="No se pudo cargar el historial."; }
+}
 showTok();
 $("#tokChange").onclick=()=>{ TOKEN=""; try{localStorage.removeItem(LS)}catch(e){} $("#tok").value=""; showTok(); };
 $("#tokSave").onclick=async()=>{
-  const t=$("#tok").value.trim(); if(!t) return;
+  const t=$("#tok").value.trim(), w=$("#who").value.trim();
+  if(!w){ $("#tokMsg").innerHTML=`<span class="err">Poné tu nombre, así queda registrado quién sube cada Excel.</span>`; return; }
+  if(!t) return;
   $("#tokMsg").textContent="Probando…";
   try{
     const r=await fetch(API,{headers:{Authorization:"Bearer "+t,Accept:"application/vnd.github+json"}});
     const j=await r.json();
     if(!r.ok) throw new Error(r.status===401?"La clave no es válida.":(j.message||r.status));
     if(!(j.permissions&&j.permissions.push)) throw new Error("La clave no tiene permiso para escribir en el repositorio (Contents: Read and write).");
-    TOKEN=t; try{localStorage.setItem(LS,t)}catch(e){}
+    TOKEN=t; WHO=w; try{localStorage.setItem(LS,t);localStorage.setItem(LS+"_who",w)}catch(e){}
     $("#tokMsg").textContent=""; showTok();
   }catch(e){ $("#tokMsg").innerHTML=`<span class="err">${esc(e.message)}</span>`; }
 };
@@ -271,11 +290,12 @@ $("#xl").addEventListener("change",async e=>{
 });
 
 async function publicar(){
-  if(!LISTO) return; const b=$("#pub"), m=$("#pubMsg"); b.disabled=true; m.innerHTML=`<p class="mut">Publicando…</p>`;
+  if(!LISTO) return; const b=$("#pub"), m=$("#pubMsg");
+  if(!WHO){ m.innerHTML=`<p class="err">Primero cargá tu nombre arriba, en el paso 1.</p>`; return; } b.disabled=true; m.innerHTML=`<p class="mut">Publicando…</p>`;
   try{
     let sha=LISTO.sha;
     try{ const cur=await gh(`/contents/index.html?ref=${BRANCH}`); sha=cur.sha; }catch(e){}
-    const r=await gh(`/contents/index.html`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:`Stock ${fechaAR(Date.now())} (${LISTO.name})`,content:b64enc(LISTO.out),sha,branch:BRANCH})});
+    const r=await gh(`/contents/index.html`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:`Stock ${fechaAR(Date.now())} (${LISTO.name})${WHO?` — subido por ${WHO}`:""}`,content:b64enc(LISTO.out),sha,branch:BRANCH})});
     const commit=r.commit.sha;
     const chk=await gh(`/contents/index.html?ref=${commit}`);
     if(b64dec(chk.content)!==LISTO.out) throw new Error("GitHub guardó un archivo distinto al preparado. Volvé a tocar Publicar o avisale a Claude.");
@@ -285,7 +305,7 @@ async function publicar(){
       await new Promise(ok=>setTimeout(ok,10000));
       let run=null; try{ const j=await gh(`/actions/runs?head_sha=${commit}&per_page=1`); run=j.workflow_runs&&j.workflow_runs[0]; }catch(e){}
       if(run&&run.status==="completed"){
-        if(run.conclusion==="success"){ m.innerHTML=`<p class="ok">✅ Listo, la página ya está actualizada. <a href="./" target="_blank">Abrir</a></p><p class="mut">Si en el celular ves lo de antes, cerrá la página y abrila de nuevo.</p>`; LISTO=null; return; }
+        if(run.conclusion==="success"){ m.innerHTML=`<p class="ok">✅ Listo, la página ya está actualizada. <a href="./" target="_blank">Abrir</a></p><p class="mut">Si en el celular ves lo de antes, cerrá la página y abrila de nuevo.</p>`; LISTO=null; historial(); return; }
         m.innerHTML=`<p class="err">GitHub no pudo publicar la página (a veces falla de su lado).</p><div class="row"><button class="btn" id="retry">Reintentar</button></div>`;
         $("#retry").onclick=async()=>{ m.innerHTML=`<p class="mut">Reintentando…</p>`; LISTO.out=LISTO.out.replace(/"updatedAt":(\d+)/,(x,n)=>`"updatedAt":${Number(n)+1}`); LISTO.sha=null; b.disabled=false; publicar(); };
         return;
