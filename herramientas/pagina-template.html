@@ -198,7 +198,7 @@ mark{background:transparent;color:var(--accent);font-weight:800}
     <div class="top">
       <h1>Stock <span>Navarro Ache</span></h1>
       <div style="display:flex;flex-direction:column;align-items:flex-end"><div class="upd" id="upd">Cargando…</div>
-      <a id="subirBtn" class="subir" href="subir.html" style="display:none">⬆️ Subir Excel</a></div>
+      <button id="subirBtn" class="subir" type="button" style="display:none">⬆️ Subir Excel</button></div>
     </div>
     <div class="search">
       <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -219,7 +219,12 @@ mark{background:transparent;color:var(--accent);font-weight:800}
   <button id="novBtn" class="nov" style="display:none"></button>
   <div id="banner"></div>
   <main id="list"><div class="hint">Cargando stock…</div></main>
-  <div id="src" style="text-align:center;font-size:12px;color:var(--muted);padding:6px 0 20px"></div>
+  <div id="src" style="text-align:center;font-size:12px;color:var(--muted);padding:6px 0 4px"></div>
+  <div style="text-align:center;padding:0 0 20px"><button id="encBtn" type="button" style="all:unset;cursor:pointer;font-size:12px;color:var(--muted);text-decoration:underline">🔒 Acceso encargados</button></div>
+  <div id="upOv" style="display:none;position:fixed;inset:0;z-index:1000;background:var(--bg,#f4f4f6)">
+    <button id="upClose" type="button" aria-label="Cerrar" style="position:absolute;top:8px;right:10px;z-index:2;border:0;border-radius:50%;width:38px;height:38px;font-size:20px;background:rgba(0,0,0,.08);cursor:pointer">✕</button>
+    <iframe id="upFr" title="Subir Excel" style="border:0;width:100%;height:100%"></iframe>
+  </div>
 </div>
 
 <div class="foot"><div class="in">
@@ -724,7 +729,14 @@ function openNov(){
 }
 $("#novBtn").onclick = openNov;
 // Botón de subida: solo aparece en los dispositivos donde se guardó la clave de GitHub (subir.html)
-try { if (localStorage.getItem("na_stock_token")) $("#subirBtn").style.display = "block"; } catch(e){}
+function tieneClave(){ try { return !!localStorage.getItem("na_stock_token"); } catch(e){ return false; } }
+function updSubir(){ const k = tieneClave(); $("#subirBtn").style.display = k ? "block" : "none"; $("#encBtn").style.display = k ? "none" : "inline"; }
+updSubir();
+function abrirSubir(){ $("#upFr").src = "subir.html?embed=1"; $("#upOv").style.display = "block"; document.body.style.overflow = "hidden"; }
+function cerrarSubir(recargar){ $("#upOv").style.display = "none"; $("#upFr").src = "about:blank"; document.body.style.overflow = ""; updSubir(); if (recargar) location.replace(location.pathname + "?v=" + Date.now()); }
+$("#subirBtn").onclick = abrirSubir; $("#encBtn").onclick = abrirSubir;
+$("#upClose").onclick = ()=>cerrarSubir(false);
+window.addEventListener("message", e=>{ if (e.origin !== location.origin) return; if (e.data === "stock-publicado") cerrarSubir(true); if (e.data === "clave-cambiada") updSubir(); });
 function fillMed(){
   const c = new Map(); for (const p of products){ if (!p.med || !p.any || (mar!=="all" && p.mar!==mar)) continue; const o = c.get(p.med)||{n:0,area:p.area}; o.n++; c.set(p.med,o); }
   const opts = [...c.entries()].sort((a,b)=>a[1].area-b[1].area || a[0].localeCompare(b[0]));

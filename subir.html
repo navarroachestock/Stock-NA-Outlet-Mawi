@@ -11,6 +11,9 @@
 *{box-sizing:border-box}
 body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
 main{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+.embed #linkStock{display:none}
+.embed main{padding-top:14px}
+.embed h1{padding-right:44px}
 h1{font-size:22px;margin:4px 0 2px}
 .sub{color:var(--mut);margin:0 0 16px;font-size:14px}
 .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
@@ -37,7 +40,7 @@ a{color:var(--acc)}
 <body>
 <main>
   <h1>Subir el stock del día</h1>
-  <p class="sub">Elegí el Excel y tocá Publicar. La página de stock se actualiza sola en 1 o 2 minutos. El Excel no se sube a internet: solo se publican los datos que ya muestra la página.</p>
+  <p class="sub" id="subTxt">Solo para encargados con clave. Elegí el Excel y tocá Publicar. La página de stock se actualiza sola en 1 o 2 minutos. El Excel no se sube a internet: solo se publican los datos que ya muestra la página.</p>
 
   <div class="box" id="boxToken">
     <h2>1. Clave de GitHub</h2>
@@ -64,7 +67,7 @@ a{color:var(--acc)}
     <div id="hist" class="mut">Cargando…</div>
   </div>
 
-  <p class="mut">Link de la página de stock: <a href="./" target="_blank">abrir</a></p>
+  <p class="mut" id="linkStock">Link de la página de stock: <a href="./" target="_blank">abrir</a></p>
 </main>
 <script>
 const OWNER="navarroachestock", REPO="Stock-NA-Outlet-Mawi", BRANCH="main", API=`https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -72,7 +75,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=(n,d=0)=>Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:d,minimumFractionDigits:d});
 const fmtP=n=>"$"+Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:2});
-const LS="na_stock_token";
+const LS="na_stock_token", EMBED=/[?&]embed=1/.test(location.search);
+if(EMBED) document.documentElement.classList.add("embed");
+const avisar=m=>{ try{ if(EMBED&&parent!==window) parent.postMessage(m,location.origin); }catch(e){} };
 let TOKEN="", WHO=""; try{ TOKEN=localStorage.getItem(LS)||""; WHO=localStorage.getItem(LS+"_who")||""; }catch(e){}
 
 function showTok(){ $("#tokOk").style.display=TOKEN?"block":"none"; $("#tokForm").style.display=TOKEN?"none":"block"; $("#tokWho").textContent=WHO?` (${WHO})`:""; $("#whoFix").style.display=(TOKEN&&!WHO)?"block":"none"; $("#who").value=WHO; if(TOKEN) historial(); }
@@ -86,7 +91,7 @@ async function historial(){
   }catch(e){ $("#hist").textContent="No se pudo cargar el historial."; }
 }
 showTok();
-$("#tokChange").onclick=()=>{ TOKEN=""; try{localStorage.removeItem(LS)}catch(e){} $("#tok").value=""; showTok(); };
+$("#tokChange").onclick=()=>{ TOKEN=""; try{localStorage.removeItem(LS)}catch(e){} avisar("clave-cambiada"); $("#tok").value=""; showTok(); };
 $("#tokSave").onclick=async()=>{
   const t=$("#tok").value.trim(), w=$("#who").value.trim();
   if(!w){ $("#tokMsg").innerHTML=`<span class="err">Poné tu nombre, así queda registrado quién sube cada Excel.</span>`; return; }
@@ -97,7 +102,7 @@ $("#tokSave").onclick=async()=>{
     const j=await r.json();
     if(!r.ok) throw new Error(r.status===401?"La clave no es válida.":(j.message||r.status));
     if(!(j.permissions&&j.permissions.push)) throw new Error("La clave no tiene permiso para escribir en el repositorio (Contents: Read and write).");
-    TOKEN=t; WHO=w; try{localStorage.setItem(LS,t);localStorage.setItem(LS+"_who",w)}catch(e){}
+    TOKEN=t; WHO=w; try{localStorage.setItem(LS,t);localStorage.setItem(LS+"_who",w)}catch(e){} avisar("clave-cambiada");
     $("#tokMsg").textContent=""; showTok();
   }catch(e){ $("#tokMsg").innerHTML=`<span class="err">${esc(e.message)}</span>`; }
 };
@@ -305,7 +310,8 @@ async function publicar(){
       await new Promise(ok=>setTimeout(ok,10000));
       let run=null; try{ const j=await gh(`/actions/runs?head_sha=${commit}&per_page=1`); run=j.workflow_runs&&j.workflow_runs[0]; }catch(e){}
       if(run&&run.status==="completed"){
-        if(run.conclusion==="success"){ m.innerHTML=`<p class="ok">✅ Listo, la página ya está actualizada. <a href="./" target="_blank">Abrir</a></p><p class="mut">Si en el celular ves lo de antes, cerrá la página y abrila de nuevo.</p>`; LISTO=null; historial(); return; }
+        if(run.conclusion==="success"){ if(EMBED){ m.innerHTML=`<p class="ok">✅ Listo, la página ya está actualizada. Recargando…</p>`; LISTO=null; setTimeout(()=>avisar("stock-publicado"),2500); return; }
+          m.innerHTML=`<p class="ok">✅ Listo, la página ya está actualizada. <a href="./" target="_blank">Abrir</a></p><p class="mut">Si en el celular ves lo de antes, cerrá la página y abrila de nuevo.</p>`; LISTO=null; historial(); return; }
         m.innerHTML=`<p class="err">GitHub no pudo publicar la página (a veces falla de su lado).</p><div class="row"><button class="btn" id="retry">Reintentar</button></div>`;
         $("#retry").onclick=async()=>{ m.innerHTML=`<p class="mut">Reintentando…</p>`; LISTO.out=LISTO.out.replace(/"updatedAt":(\d+)/,(x,n)=>`"updatedAt":${Number(n)+1}`); LISTO.sha=null; b.disabled=false; publicar(); };
         return;
