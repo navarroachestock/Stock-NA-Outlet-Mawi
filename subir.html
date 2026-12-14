@@ -173,6 +173,44 @@ function novedades(prev,rows){
   return nov;
 }
 
+/* ---- Control final: abre la página nueva (sin publicarla) y compara producto por producto contra el Excel crudo (igual que verify.js) ---- */
+function leerCrudo(XLSX,wb){
+  const sh=wb.SheetNames.find(n=>{const h=(XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true})[0]||[]).map(String);return h.includes('ar_codig')&&h.includes('ubicacion')&&h.includes('disponible');});
+  if(!sh) throw new Error("No encontré la hoja de stock con las columnas de siempre (ar_codig, ubicacion, disponible, metros, precio). No publiqué nada: mandale el Excel a Claude para revisarlo.");
+  const A=XLSX.utils.sheet_to_json(wb.Sheets[sh],{header:1,raw:true});const H=A[0].map(String);const ix=k=>H.indexOf(k);
+  const exp={},price={};
+  for(const r of A.slice(1)){ if(!r[ix('ar_descr')]) continue;
+    const u=String(r[ix('ubicacion')]).replace(/\W/g,'').toUpperCase();
+    const loc=u.includes('MEGA')?'Dep Mega':u.startsWith('DEP')?'Depósito Mashwitz':'Mi local (Mashwitz)';
+    const c=String(r[ix('ar_codig')]).trim(), k=c+'|'+loc, e=exp[k]||(exp[k]={m2:0,c:0});
+    e.m2+=+r[ix('metros')]||0; e.c+=+r[ix('disponible')]||0; price[c]=+r[ix('precio')]||0; }
+  return {exp,price};
+}
+function verificar(XLSX,wb,out,emb){
+  return new Promise((ok,ko)=>{
+    const {exp,price}=leerCrudo(XLSX,wb);
+    const fr=document.createElement('iframe'); fr.style.cssText='position:absolute;width:390px;height:800px;left:-9999px;top:0'; fr.setAttribute('sandbox','allow-scripts allow-same-origin');
+    let hecho=false; const fin=(f,v)=>{ if(hecho) return; hecho=true; clearTimeout(to); fr.remove(); f(v); };
+    const to=setTimeout(()=>fin(ko,new Error("La página nueva no terminó de cargar para controlarla. No publiqué nada.")),20000);
+    fr.onload=()=>setTimeout(()=>{ try{
+      const w=fr.contentWindow;
+      const got=w.eval('products.map(x=>({c:x.codigo,pm:x.pm,pc:x.pc,mc:x.mc,locs:x.locs.map(l=>({n:l.name,m2:l.m2,c:l.cajas}))}))');
+      const errs=[]; let n=0; const seen=new Set();
+      for(const g of got){
+        if(Math.abs((g.pm||0)-(price[g.c]||0))>0.001) errs.push(`Precio de ${g.c}: página ${g.pm}, Excel ${price[g.c]}`);
+        if(g.pc && Math.abs(g.pc-Math.round(price[g.c]*g.mc*100)/100)>0.001) errs.push(`Precio por caja de ${g.c}`);
+        for(const l of g.locs){ const e=exp[g.c+'|'+l.n]; seen.add(g.c+'|'+l.n); n++;
+          if(!e||Math.abs(e.m2-l.m2)>0.005||Math.abs(e.c-l.c)>0.005) errs.push(`Cantidad de ${g.c} en ${l.n}: página ${l.m2} m² / ${l.c}, Excel ${e?e.m2+' m² / '+e.c:'no está'}`); } }
+      for(const k in exp) if(!seen.has(k)) errs.push(`Falta en la página: ${k}`);
+      // ofertas y mercadería: lo que quedó cargado tiene que ser exactamente lo que se armó
+      const embPag=JSON.parse(w.document.getElementById('emb').textContent);
+      if(JSON.stringify(embPag.ofertas)!==JSON.stringify(emb.ofertas)) errs.push('Las ofertas de la página no coinciden con las preparadas');
+      if(JSON.stringify(embPag.merc)!==JSON.stringify(emb.merc)) errs.push('La mercadería a recibir de la página no coincide con la preparada');
+      fin(ok,{productos:got.length,ubicaciones:n,errs});
+    }catch(e){ fin(ko,new Error("No pude controlar la página nueva: "+e.message+". No publiqué nada.")); } },700);
+    document.body.appendChild(fr); fr.srcdoc=out;
+  });
+}
 let LISTO=null;
 $("#xl").addEventListener("change",async e=>{
   const f=e.target.files[0]; e.target.value=""; if(!f) return;
@@ -197,6 +235,8 @@ $("#xl").addEventListener("change",async e=>{
     emb.merc = mc!=null ? mc : (prev.merc||null);
     emb.nov=novedades(prev,st.rows);
     const out=html.replace('/*EMB*/null',JSON.stringify(emb).replace(/</g,'\\u003c'));
+    res.innerHTML=`<p class="mut">Controlando producto por producto contra el Excel…</p>`;
+    const ver=await verificar(XLSX,wb,out,emb);
     // Controles
     const nProd=new Set(st.rows.map(r=>r[1]||r[0])).size, nPrev=new Set((prev.rows||[]).map(r=>r[1]||r[0])).size;
     const deps=new Map(); for(const r of st.rows){ const k=String(r[2]||'').trim()||'(sin ubicación)'; const o=deps.get(k)||{n:0,m2:0,cj:0}; o.n++; o.m2+=r[3]||0; o.cj+=r[4]||0; deps.set(k,o); }
@@ -204,8 +244,11 @@ $("#xl").addEventListener("change",async e=>{
     if(nPrev && nProd < nPrev*0.85) alertas.push(`Este Excel tiene ${fmt(nProd)} productos y el anterior tenía ${fmt(nPrev)}. ¿Es el archivo completo?`);
     if(prev.file===f.name && prev.rows && JSON.stringify(prev.rows)===JSON.stringify(st.rows)) alertas.push("Es igual al último Excel publicado.");
     const n=emb.nov, nombre=new Map(st.rows.map(r=>[r[1],r[0]]));
-    const lista=(arr,max=15)=>arr.length?`<ul>${arr.slice(0,max).map(x=>`<li>${x}</li>`).join("")}${arr.length>max?`<li class="mut">y ${arr.length-max} más</li>`:""}</ul>`:"";
+    var lista=(arr,max=15)=>arr.length?`<ul>${arr.slice(0,max).map(x=>`<li>${x}</li>`).join("")}${arr.length>max?`<li class="mut">y ${arr.length-max} más</li>`:""}</ul>`:"";
+    const okVer=!ver.errs.length;
     res.innerHTML=`
+      ${okVer?`<p class="ok">✓ Control: ${fmt(ver.productos)} productos y ${fmt(ver.ubicaciones)} ubicaciones coinciden con el Excel (cantidades, metros y precios). 0 diferencias.</p>`
+        :`<p class="err">✗ El control encontró ${ver.errs.length} diferencias entre la página y el Excel. No se puede publicar. Mandale el Excel a Claude.</p>${lista(ver.errs.map(esc),10)}`}
       ${alertas.map(a=>`<p class="warn">⚠️ ${esc(a)}</p>`).join("")}
       <p><b>${esc(f.name)}</b>: ${fmt(nProd)} productos en ${fmt(st.rows.length)} filas.</p>
       <div class="stat"><div><b>${n.nuevos.length}</b>nuevos</div><div><b>${n.agotados.length}</b>agotados</div><div><b>${n.precios.length}</b>precios</div></div>
@@ -219,8 +262,9 @@ $("#xl").addEventListener("change",async e=>{
         <p><b>Por ubicación</b></p><ul>${[...deps].map(([k,o])=>`<li>${esc(k)}: ${fmt(o.n)} filas · ${fmt(o.m2,2)} m² · ${fmt(o.cj)} cajas/unid.</li>`).join("")}</ul>
         ${of&&of.avisos.length?`<p><b>Avisos de ofertas</b></p>${lista(of.avisos.map(esc),20)}`:""}
       </details>
-      <div class="row"><button class="btn big" id="pub">Publicar</button></div>
+      ${okVer?`<div class="row"><button class="btn big" id="pub">${alertas.length?"Publicar igual":"Publicar"}</button></div>`:""}
       <div id="pubMsg"></div>`;
+    if(!okVer) return;
     LISTO={out,sha:cur.sha,name:f.name};
     $("#pub").onclick=publicar;
   }catch(err){ console.error(err); res.innerHTML=`<p class="err">No se pudo leer: ${esc(err.message)}</p>`; }
@@ -233,6 +277,8 @@ async function publicar(){
     try{ const cur=await gh(`/contents/index.html?ref=${BRANCH}`); sha=cur.sha; }catch(e){}
     const r=await gh(`/contents/index.html`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:`Stock ${fechaAR(Date.now())} (${LISTO.name})`,content:b64enc(LISTO.out),sha,branch:BRANCH})});
     const commit=r.commit.sha;
+    const chk=await gh(`/contents/index.html?ref=${commit}`);
+    if(b64dec(chk.content)!==LISTO.out) throw new Error("GitHub guardó un archivo distinto al preparado. Volvé a tocar Publicar o avisale a Claude.");
     m.innerHTML=`<p class="ok">✓ Subido. GitHub está publicando la página…</p>`;
     const t0=Date.now();
     while(Date.now()-t0<6*60*1000){
