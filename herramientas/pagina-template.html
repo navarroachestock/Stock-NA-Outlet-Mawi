@@ -514,7 +514,10 @@ document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{
   document.querySelectorAll(".chip").forEach(x=>x.classList.toggle("on",x===c));
   filter = c.dataset.f; limit = MAX_SHOW; render(); window.scrollTo(0,0);
 });
-$("#upBtn").onclick = ()=> $("#file").click();
+// "Cargar Excel del día": abre la subida oficial (publica en la página de GitHub que usan todos)
+const SUBIR_URL = "https://navarroachestock.github.io/Stock-NA-Outlet-Mawi/subir.html";
+const EN_GITHUB = /github\.io$/.test(location.hostname) || location.hostname==="localhost";
+$("#upBtn").onclick = ()=>{ if (!EN_GITHUB) return window.open(SUBIR_URL, "_blank"); if (tieneClave()) elegirExcel(); else abrirSubir(); };
 $("#modal").addEventListener("click", e=>{ if(e.target.id==="modal" && !busy) closeModal(); });
 function openModal(html){ $("#sheet").innerHTML = html; $("#modal").classList.add("show"); }
 function closeModal(){ $("#modal").classList.remove("show"); }
@@ -730,11 +733,40 @@ function openNov(){
 $("#novBtn").onclick = openNov;
 // Botón de subida: solo aparece en los dispositivos donde se guardó la clave de GitHub (subir.html)
 function tieneClave(){ try { return !!localStorage.getItem("na_stock_token"); } catch(e){ return false; } }
-function updSubir(){ const k = tieneClave(); $("#subirBtn").style.display = k ? "block" : "none"; $("#encBtn").style.display = k ? "none" : "inline"; }
+function updSubir(){ const k = tieneClave(); $("#subirBtn").style.display = k ? "block" : "none"; $("#encBtn").style.display = k ? "none" : "inline"; if (k) $("#upBtn").style.display = "block"; else if (!canWrite) $("#upBtn").style.display = "none"; }
 updSubir();
 function abrirSubir(){ $("#upFr").src = "subir.html?embed=1"; $("#upOv").style.display = "block"; document.body.style.overflow = "hidden"; }
 function cerrarSubir(recargar){ $("#upOv").style.display = "none"; $("#upFr").src = "about:blank"; document.body.style.overflow = ""; updSubir(); if (recargar) location.replace(location.pathname + "?v=" + Date.now()); }
-$("#subirBtn").onclick = abrirSubir; $("#encBtn").onclick = abrirSubir;
+// Subir Excel en la misma página: elegís el archivo, se controla, ves el resumen y publicás desde acá.
+function cargarLib(){ return window.SubirLib ? Promise.resolve(window.SubirLib) : new Promise((ok,ko)=>{ const sc=document.createElement("script"); sc.src="subir-lib.js?v="+Date.now(); sc.onload=()=>ok(window.SubirLib); sc.onerror=()=>ko(new Error("No se pudo cargar la herramienta de subida. Revisá la conexión.")); document.head.appendChild(sc); }); }
+const upIn = document.createElement("input"); upIn.type="file"; upIn.accept=".xlsx,.xls"; upIn.style.display="none"; document.body.appendChild(upIn);
+let upPrep = null;
+function elegirExcel(){ if (!EN_GITHUB) return window.open(SUBIR_URL, "_blank"); upIn.value=""; upIn.click(); }
+upIn.addEventListener("change", async ()=>{
+  const f = upIn.files[0]; if (!f) return; upPrep = null;
+  const paso = m => openModal(`<h2>⬆️ Subir Excel</h2><p>${esc(m)}</p><div class="bar"><i style="width:60%"></i></div>`);
+  try{
+    const L = await cargarLib();
+    const p = await L.preparar(f, paso);
+    upPrep = p;
+    openModal(`<h2>⬆️ Subir Excel</h2>${L.resumen(p)}<div id="upMsg"></div>
+      <div class="row"><button class="btn sec" id="upNo">Cancelar</button>${p.ok?`<button class="btn" id="upSi">${p.alertas.length?"Publicar igual":"Publicar"}</button>`:""}</div>`);
+    $("#upNo").onclick = ()=>{ upPrep=null; closeModal(); };
+    if (p.ok) $("#upSi").onclick = publicarAqui;
+  }catch(err){ openModal(`<h2>⬆️ Subir Excel</h2><p class="err">No se pudo leer: ${esc(err.message)}</p><div class="row"><button class="btn sec" id="upNo">Cerrar</button></div>`); $("#upNo").onclick = closeModal; }
+});
+async function publicarAqui(){
+  const L = window.SubirLib, p = upPrep; if (!p) return;
+  const m = $("#upMsg"), si = $("#upSi"), no = $("#upNo"); si.disabled = true; no.disabled = true;
+  try{
+    const r = await L.publicar(p, t => m.innerHTML = `<p class="ok">${esc(t)}</p>`);
+    if (r === "ok"){ m.innerHTML = `<p class="ok">✅ Listo, la página ya está actualizada. Recargando…</p>`; setTimeout(()=>location.replace(location.pathname + "?v=" + Date.now()), 1500); return; }
+    no.disabled = false;
+    if (r === "fallo"){ m.innerHTML = `<p class="err">GitHub no pudo publicar la página (a veces falla de su lado). Tocá Reintentar.</p>`; si.textContent = "Reintentar"; si.disabled = false; p.reintento = true; return; }
+    m.innerHTML = `<p class="err">Subido, pero GitHub está tardando. En unos minutos debería verse; si no, volvé a subir el Excel.</p>`;
+  }catch(err){ m.innerHTML = `<p class="err">No se pudo publicar: ${esc(err.message)}</p>`; si.disabled = false; no.disabled = false; }
+}
+$("#subirBtn").onclick = elegirExcel; $("#encBtn").onclick = abrirSubir;
 $("#upClose").onclick = ()=>cerrarSubir(false);
 window.addEventListener("message", e=>{ if (e.origin !== location.origin) return; if (e.data === "stock-publicado") cerrarSubir(true); if (e.data === "clave-cambiada") updSubir(); });
 function fillMed(){
@@ -1031,7 +1063,7 @@ function useEmbedded(){
     const user = await window.claude?.use("user");
     if (user){ const c = await user.can?.("data.write"); canWrite = c===true; }
   }catch{ canWrite = false; }
-  if (canWrite){ $("#upBtn").style.display="block"; if(!rows.length) render(); }
+  if (canWrite){ $("#upBtn").style.display="block"; }
   let lastV = null;
   db.doc("meta/info").onSnapshot(async s=>{
     clearTimeout(timer);
