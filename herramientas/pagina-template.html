@@ -228,7 +228,6 @@ mark{background:transparent;color:var(--accent);font-weight:800}
 </div>
 
 <div class="foot"><div class="in">
-  <button class="btn sec" id="upBtn" style="display:none">⬆ Cargar Excel del día</button>
   <button class="btn" id="cotBtn" style="display:none">🧾 Cotización</button>
 </div></div>
 <input type="file" id="file" accept=".xlsx,.xls,.csv" hidden>
@@ -517,7 +516,7 @@ document.querySelectorAll(".chip").forEach(c=>c.onclick=()=>{
 // "Cargar Excel del día": abre la subida oficial (publica en la página de GitHub que usan todos)
 const SUBIR_URL = "https://navarroachestock.github.io/Stock-NA-Outlet-Mawi/subir.html";
 const EN_GITHUB = /github\.io$/.test(location.hostname) || location.hostname==="localhost";
-$("#upBtn").onclick = ()=>{ if (!EN_GITHUB) return window.open(SUBIR_URL, "_blank"); if (tieneClave()) elegirExcel(); else abrirSubir(); };
+
 $("#modal").addEventListener("click", e=>{ if(e.target.id==="modal" && !busy) closeModal(); });
 function openModal(html){ $("#sheet").innerHTML = html; $("#modal").classList.add("show"); }
 function closeModal(){ $("#modal").classList.remove("show"); }
@@ -733,7 +732,7 @@ function openNov(){
 $("#novBtn").onclick = openNov;
 // Botón de subida: solo aparece en los dispositivos donde se guardó la clave de GitHub (subir.html)
 function tieneClave(){ try { return !!localStorage.getItem("na_stock_token"); } catch(e){ return false; } }
-function updSubir(){ const k = tieneClave(); $("#subirBtn").style.display = k ? "block" : "none"; $("#encBtn").style.display = k ? "none" : "inline"; if (k) $("#upBtn").style.display = "block"; else if (!canWrite) $("#upBtn").style.display = "none"; }
+function updSubir(){ const k = tieneClave(); $("#subirBtn").style.display = k ? "block" : "none"; $("#encBtn").style.display = k ? "none" : "inline"; }
 updSubir();
 function abrirSubir(){ $("#upFr").src = "subir.html?embed=1"; $("#upOv").style.display = "block"; document.body.style.overflow = "hidden"; }
 function cerrarSubir(recargar){ $("#upOv").style.display = "none"; $("#upFr").src = "about:blank"; document.body.style.overflow = ""; updSubir(); if (recargar) location.replace(location.pathname + "?v=" + Date.now()); }
@@ -1063,7 +1062,6 @@ function useEmbedded(){
     const user = await window.claude?.use("user");
     if (user){ const c = await user.can?.("data.write"); canWrite = c===true; }
   }catch{ canWrite = false; }
-  if (canWrite){ $("#upBtn").style.display="block"; }
   let lastV = null;
   db.doc("meta/info").onSnapshot(async s=>{
     clearTimeout(timer);
