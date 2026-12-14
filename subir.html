@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Subir stock · Navarro Ache</title>
+<style>
+:root{--ink:#1d1d1f;--mut:#6e6e73;--line:#d9d9de;--card:#fff;--bg:#f4f4f6;--ok:#1f8a4c;--warn:#b26a00;--err:#c62828;--acc:#1f5fbf}
+@media (prefers-color-scheme:dark){:root{--ink:#f2f2f4;--mut:#a1a1a8;--line:#3a3a40;--card:#1c1c1f;--bg:#111113}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+main{max-width:640px;margin:0 auto;padding:18px 16px 60px}
+h1{font-size:22px;margin:4px 0 2px}
+.sub{color:var(--mut);margin:0 0 16px;font-size:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.box h2{font-size:16px;margin:0 0 8px}
+label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+input[type=password],input[type=text]{width:100%;font-size:15px;padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.btn{display:inline-block;border:0;border-radius:12px;padding:12px 18px;font-size:16px;font-weight:700;background:var(--acc);color:#fff;cursor:pointer}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.sec{background:transparent;color:var(--ink);border:1.5px solid var(--line)}
+.btn.big{width:100%;padding:16px;font-size:17px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.mut{color:var(--mut);font-size:14px}
+.ok{color:var(--ok);font-weight:600}.warn{color:var(--warn);font-weight:600}.err{color:var(--err);font-weight:600}
+ul{margin:6px 0 0;padding-left:20px}li{margin:2px 0}
+.file{display:block;border:2px dashed var(--line);border-radius:14px;padding:22px;text-align:center;cursor:pointer;font-weight:600}
+.file input{display:none}
+details summary{cursor:pointer;font-weight:600;margin-top:8px}
+.stat{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.stat div{background:var(--bg);border-radius:10px;padding:8px;text-align:center}
+.stat b{display:block;font-size:20px}
+a{color:var(--acc)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Subir el stock del día</h1>
+  <p class="sub">Elegí el Excel y tocá Publicar. La página de stock se actualiza sola en 1 o 2 minutos. El Excel no se sube a internet: solo se publican los datos que ya muestra la página.</p>
+
+  <div class="box" id="boxToken">
+    <h2>1. Clave de GitHub</h2>
+    <div id="tokOk" style="display:none"><span class="ok">✓ Clave guardada en este navegador.</span> <button class="btn sec" id="tokChange" style="padding:6px 12px;font-size:14px">Cambiar</button></div>
+    <div id="tokForm">
+      <label for="tok">Pegá tu clave (empieza con github_pat_)</label>
+      <input type="password" id="tok" autocomplete="off" placeholder="github_pat_…">
+      <div class="row"><button class="btn" id="tokSave">Guardar</button><span id="tokMsg" class="mut"></span></div>
+      <p class="mut">Se guarda solo en este navegador. Hay que cargarla una sola vez por dispositivo.</p>
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>2. Excel del día</h2>
+    <label class="file" id="drop"><input type="file" id="xl" accept=".xlsx,.xls">📄 Tocá para elegir el Excel</label>
+    <div id="res"></div>
+  </div>
+
+  <p class="mut">Link de la página de stock: <a href="./" target="_blank">abrir</a></p>
+</main>
+<script>
+const OWNER="navarroachestock", REPO="Stock-NA-Outlet-Mawi", BRANCH="main", API=`https://api.github.com/repos/${OWNER}/${REPO}`;
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=(n,d=0)=>Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:d,minimumFractionDigits:d});
+const fmtP=n=>"$"+Number(n||0).toLocaleString("es-AR",{maximumFractionDigits:2});
+const LS="na_stock_token";
+let TOKEN=""; try{ TOKEN=localStorage.getItem(LS)||""; }catch(e){}
+
+function showTok(){ $("#tokOk").style.display=TOKEN?"block":"none"; $("#tokForm").style.display=TOKEN?"none":"block"; }
+showTok();
+$("#tokChange").onclick=()=>{ TOKEN=""; try{localStorage.removeItem(LS)}catch(e){} $("#tok").value=""; showTok(); };
+$("#tokSave").onclick=async()=>{
+  const t=$("#tok").value.trim(); if(!t) return;
+  $("#tokMsg").textContent="Probando…";
+  try{
+    const r=await fetch(API,{headers:{Authorization:"Bearer "+t,Accept:"application/vnd.github+json"}});
+    const j=await r.json();
+    if(!r.ok) throw new Error(r.status===401?"La clave no es válida.":(j.message||r.status));
+    if(!(j.permissions&&j.permissions.push)) throw new Error("La clave no tiene permiso para escribir en el repositorio (Contents: Read and write).");
+    TOKEN=t; try{localStorage.setItem(LS,t)}catch(e){}
+    $("#tokMsg").textContent=""; showTok();
+  }catch(e){ $("#tokMsg").innerHTML=`<span class="err">${esc(e.message)}</span>`; }
+};
+
+function gh(path,opt={}){
+  return fetch(API+path,{...opt,headers:{Authorization:"Bearer "+TOKEN,Accept:"application/vnd.github+json",...(opt.headers||{})}})
+    .then(async r=>{ const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(`GitHub ${r.status}: ${j.message||""}`); return j; });
+}
+function b64dec(s){ const bin=atob(s.replace(/\n/g,"")); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); return new TextDecoder().decode(u); }
+function b64enc(str){ const u=new TextEncoder().encode(str); let bin=""; for(let i=0;i<u.length;i+=0x8000) bin+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000)); return btoa(bin); }
+function loadXLSX(){ return new Promise((ok,ko)=>{ if(window.XLSX) return ok(window.XLSX); const s=document.createElement("script"); s.src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; s.onload=()=>ok(window.XLSX); s.onerror=()=>ko(new Error("No se pudo cargar el lector de Excel. Revisá la conexión.")); document.head.appendChild(s); }); }
+const fechaAR=ms=>new Date(ms).toLocaleDateString("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",year:"numeric"});
+
+/* ---- Mercadería a recibir (misma lógica que herramientas/merc.js) ---- */
+function leerMerc(XLSX,wb){
+  const N=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim();
+  const sh=wb.SheetNames.find(n=>/mercader/i.test(n)); if(!sh) return null;
+  const A=XLSX.utils.sheet_to_json(wb.Sheets[sh],{header:1,raw:true,defval:''});
+  let hi=-1,c={};
+  for(let i=0;i<Math.min(10,A.length);i++){const h=A[i].map(N);const f=re=>h.findIndex(x=>re.test(x));
+    c={cod:f(/^cod|^ar_codig|articulo/),n:f(/descr/),m:f(/marca/),f:f(/entrega|fecha/),comp:f(/^comprado/),rec:f(/^recibido/),cpr:f(/comprometido/),rr:f(/recibiremos|a recibir/),nro:f(/numero|orden/)};
+    if(c.n>=0&&c.rr>=0){hi=i;break;}}
+  if(hi<0) throw new Error('No encontré los encabezados en la hoja de mercadería a recibir.');
+  const num=v=>typeof v==='number'?v:(parseFloat(String(v).replace(/\./g,'').replace(',','.'))||0);
+  const out=[];
+  for(const r of A.slice(hi+1)){ const n=String(r[c.n]??'').trim(); if(!n) continue;
+    let f=r[c.f]; f=(f instanceof Date && f.getFullYear()<2100)? f.toISOString().slice(0,10) : null;
+    out.push([String(r[c.cod]??'').trim(), n.replace(/¥/g,'Ñ').replace(/\\/g,'Ñ').replace(/\s+/g,' '), String(r[c.m]??'').trim(), f, num(r[c.comp]), num(r[c.rec]), num(r[c.cpr]), num(r[c.rr]), String(r[c.nro]??'').trim()]);
+  }
+  return out;
+}
+/* ---- Ofertas (misma lógica que herramientas/ofertas.js) ---- */
+function leerOfertas(XLSX,wb,rows){
+  const sh=wb.SheetNames.find(n=>/ofert/i.test(n)); if(!sh) return null;
+  const N=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/¥|\\/g,'N').replace(/[^A-Z0-9]+/g,' ').trim();
+  const num=v=>{if(v==null||v==='')return null;if(typeof v==='number')return v;let s=String(v).replace(/[^\d,.\-]/g,'');if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if((s.match(/\./g)||[]).length>1||/^\d{1,3}\.\d{3}$/.test(s))s=s.replace(/\./g,'');const n=parseFloat(s);return isFinite(n)?n:null;};
+  const A=XLSX.utils.sheet_to_json(wb.Sheets[sh],{header:1,raw:true,defval:''});
+  let hi=-1,c={};
+  for(let i=0;i<Math.min(20,A.length);i++){const h=A[i].map(x=>N(x).toLowerCase());
+    const f=(re,not=[])=>h.findIndex((x,j)=>re.test(x)&&!not.includes(j));
+    c.n=f(/descr/); if(c.n<0) c.n=f(/producto|nombre/);
+    c.cod=f(/^cod|codigo|sku|^articulo$|^art$/,[c.n]);
+    c.pct=f(/descuento|porc|dto|^%|off/,[c.n]);
+    c.po=f(/preoferta|precio oferta|oferta|promo/,[c.n,c.pct]);
+    c.pl=f(/precionac|lista|precio$/,[c.n,c.po]);
+    c.fin=f(/finaliza|vence|hasta|vigencia/);
+    if((c.n>=0||c.cod>=0)&&(c.pct>=0||c.po>=0)){hi=i;break;}}
+  if(hi<0) throw new Error('No encontré los encabezados en la hoja de ofertas.');
+  const prods=new Map();for(const r of rows) if(!prods.has(r[1])) prods.set(r[1],{nombre:r[0],pm:r[6]});
+  const byName=new Map();for(const [code,p] of prods){const k=N(p.nombre);(byName.get(k)||byName.set(k,[]).get(k)).push(code);}
+  const out={},sinMatch=[],avisos=[];let total=0;
+  for(const r of A.slice(hi+1)){
+    const name=String(r[c.n]??'').replace(/ /g,' ').trim(), cod=c.cod>=0?String(r[c.cod]??'').trim():'';
+    if(!name&&!cod) continue; total++;
+    let pct=c.pct>=0?num(r[c.pct]):null, po=c.po>=0?num(r[c.po]):null, pl=c.pl>=0?num(r[c.pl]):null;
+    if(pct!=null&&pct>0&&pct<1) pct=pct*100;
+    let codes=[];
+    if(cod&&prods.has(cod)) codes=[cod]; else if(!cod){ codes=byName.get(N(name))||[]; }
+    if(!codes.length){sinMatch.push(`${cod} ${name}`);continue;}
+    let fin=c.fin>=0?r[c.fin]:null; if(fin instanceof Date){ fin = fin.getFullYear()<2100 ? fin.toISOString().slice(0,10) : null; } else fin=null;
+    for(const code of codes){ const pm=prods.get(code).pm;
+      if(pl!=null&&pm&&Math.abs(pl-pm)>0.01) avisos.push(`${name}: precio de lista en ofertas ${fmtP(pl)} y en stock ${fmtP(pm)}`);
+      if(po==null&&pct!=null) po=Math.round((pl||pm)*(1-pct/100)*100)/100;
+      if(pct==null&&po!=null&&(pl||pm)) pct=Math.round((1-po/(pl||pm))*1000)/10;
+      const chk=(pl||pm)?Math.round((pl||pm)*(1-pct/100)*100)/100:null;
+      if(chk!=null&&Math.abs(chk-po)>1) avisos.push(`${name}: oferta ${fmtP(po)} no coincide con ${pct}% (daría ${fmtP(chk)})`);
+      out[code]={po,pct,fin}; }
+  }
+  return {out,total,sinMatch,avisos};
+}
+/* ---- Novedades (igual que build.js; si ya se subió otro Excel hoy, se suma a las novedades de hoy) ---- */
+function novedades(prev,rows){
+  const P=new Map(),Q=new Map();
+  for(const r of prev.rows||[]) if(!P.has(r[1])) P.set(r[1],r);
+  for(const r of rows) if(!Q.has(r[1])) Q.set(r[1],r);
+  const hoy=fechaAR(Date.now()), mismoDia = prev.updatedAt && fechaAR(prev.updatedAt)===hoy && prev.nov;
+  if(!mismoDia){
+    const nov={desde:prev.updatedAt?fechaAR(prev.updatedAt):'',nuevos:[],agotados:[],precios:[]};
+    for(const [c] of Q) if(!P.has(c)) nov.nuevos.push(c);
+    for(const [c,r] of P) if(!Q.has(c)) nov.agotados.push({c,n:r[0]});
+    for(const [c,r] of Q){ const o=P.get(c); if(o&&o[6]&&r[6]&&Math.abs(o[6]-r[6])>0.001) nov.precios.push({c,n:r[0],a:o[6],b:r[6]}); }
+    return nov;
+  }
+  // Segunda subida del mismo día: comparar contra el stock del día anterior (base de las novedades ya publicadas)
+  const pn=prev.nov, prevNuevos=new Set(pn.nuevos), prevAgot=new Map(pn.agotados.map(a=>[a.c,a])), basePrecio=new Map(pn.precios.map(p=>[p.c,p.a]));
+  const nov={desde:pn.desde,nuevos:[],agotados:[],precios:[]};
+  for(const [c] of Q){ if(prevNuevos.has(c) || (!P.has(c) && !prevAgot.has(c))) nov.nuevos.push(c); }
+  for(const [c,a] of prevAgot) if(!Q.has(c)) nov.agotados.push(a);
+  for(const [c,r] of P) if(!Q.has(c) && !prevNuevos.has(c) && !prevAgot.has(c)) nov.agotados.push({c,n:r[0]});
+  for(const [c,r] of Q){ if(prevNuevos.has(c)) continue; const base = basePrecio.has(c) ? basePrecio.get(c) : (P.has(c)?P.get(c)[6]:null);
+    if(base&&r[6]&&Math.abs(base-r[6])>0.001) nov.precios.push({c,n:r[0],a:base,b:r[6]}); }
+  return nov;
+}
+
+let LISTO=null;
+$("#xl").addEventListener("change",async e=>{
+  const f=e.target.files[0]; e.target.value=""; if(!f) return;
+  const res=$("#res");
+  if(!TOKEN){ res.innerHTML=`<p class="err">Primero cargá la clave de GitHub (paso 1).</p>`; return; }
+  res.innerHTML=`<p class="mut">Leyendo ${esc(f.name)}…</p>`; LISTO=null;
+  try{
+    const XLSX=await loadXLSX();
+    const [tpl,cur]=await Promise.all([gh(`/contents/herramientas/pagina-template.html?ref=${BRANCH}`),gh(`/contents/index.html?ref=${BRANCH}`)]);
+    const html=b64dec(tpl.content), curHtml=b64dec(cur.content);
+    const prev=JSON.parse(curHtml.match(/<script id="emb" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+    const js='/*'+html.split('/* ===== Ubicaciones')[1].split('/* ===== Estado')[0]+html.match(/const KW_STRIP[\s\S]*?\nlet busy/)[0].replace('let busy','');
+    const parseSheet=new Function('XLSX',js+';return parseSheet;')(XLSX);
+    const buf=await f.arrayBuffer();
+    const wb=XLSX.read(buf,{type:'array'}), wbD=XLSX.read(buf,{type:'array',cellDates:true});
+    const st=parseSheet(XLSX,wb);
+    if(!st.rows.length) throw new Error("El archivo no tiene filas de productos.");
+    const emb={rows:st.rows,updatedAt:Date.now(),file:f.name};
+    const of=leerOfertas(XLSX,wbD,st.rows);
+    emb.ofertas = of ? of.out : (prev.ofertas||{});
+    const mc=leerMerc(XLSX,wbD);
+    emb.merc = mc!=null ? mc : (prev.merc||null);
+    emb.nov=novedades(prev,st.rows);
+    const out=html.replace('/*EMB*/null',JSON.stringify(emb).replace(/</g,'\\u003c'));
+    // Controles
+    const nProd=new Set(st.rows.map(r=>r[1]||r[0])).size, nPrev=new Set((prev.rows||[]).map(r=>r[1]||r[0])).size;
+    const deps=new Map(); for(const r of st.rows){ const k=String(r[2]||'').trim()||'(sin ubicación)'; const o=deps.get(k)||{n:0,m2:0,cj:0}; o.n++; o.m2+=r[3]||0; o.cj+=r[4]||0; deps.set(k,o); }
+    const alertas=[];
+    if(nPrev && nProd < nPrev*0.85) alertas.push(`Este Excel tiene ${fmt(nProd)} productos y el anterior tenía ${fmt(nPrev)}. ¿Es el archivo completo?`);
+    if(prev.file===f.name && prev.rows && JSON.stringify(prev.rows)===JSON.stringify(st.rows)) alertas.push("Es igual al último Excel publicado.");
+    const n=emb.nov, nombre=new Map(st.rows.map(r=>[r[1],r[0]]));
+    const lista=(arr,max=15)=>arr.length?`<ul>${arr.slice(0,max).map(x=>`<li>${x}</li>`).join("")}${arr.length>max?`<li class="mut">y ${arr.length-max} más</li>`:""}</ul>`:"";
+    res.innerHTML=`
+      ${alertas.map(a=>`<p class="warn">⚠️ ${esc(a)}</p>`).join("")}
+      <p><b>${esc(f.name)}</b>: ${fmt(nProd)} productos en ${fmt(st.rows.length)} filas.</p>
+      <div class="stat"><div><b>${n.nuevos.length}</b>nuevos</div><div><b>${n.agotados.length}</b>agotados</div><div><b>${n.precios.length}</b>precios</div></div>
+      <p class="mut">Novedades comparadas con el stock del ${esc(n.desde||"–")}.</p>
+      <p>🏷️ Ofertas: ${of?`<b>${Object.keys(of.out).length}</b> de ${of.total} del listado con stock`:`<span class="warn">el Excel no trae hoja de ofertas → quedan las de la última vez (${Object.keys(emb.ofertas).length})</span>`}<br>
+      📦 Mercadería a recibir: ${mc!=null?`<b>${mc.length}</b> productos`:`<span class="warn">el Excel no trae esa hoja → queda la de la última vez (${(emb.merc||[]).length})</span>`}</p>
+      <details><summary>Ver detalle</summary>
+        ${n.nuevos.length?`<p><b>Nuevos</b></p>${lista(n.nuevos.map(c=>esc(nombre.get(c)||c)))}`:""}
+        ${n.agotados.length?`<p><b>Agotados</b></p>${lista(n.agotados.map(a=>esc(a.n)))}`:""}
+        ${n.precios.length?`<p><b>Cambios de precio</b></p>${lista(n.precios.map(p=>`${esc(p.n)}: ${fmtP(p.a)} → ${fmtP(p.b)} (${p.b>p.a?"+":""}${((p.b/p.a-1)*100).toFixed(1)}%)`),40)}`:""}
+        <p><b>Por ubicación</b></p><ul>${[...deps].map(([k,o])=>`<li>${esc(k)}: ${fmt(o.n)} filas · ${fmt(o.m2,2)} m² · ${fmt(o.cj)} cajas/unid.</li>`).join("")}</ul>
+        ${of&&of.avisos.length?`<p><b>Avisos de ofertas</b></p>${lista(of.avisos.map(esc),20)}`:""}
+      </details>
+      <div class="row"><button class="btn big" id="pub">Publicar</button></div>
+      <div id="pubMsg"></div>`;
+    LISTO={out,sha:cur.sha,name:f.name};
+    $("#pub").onclick=publicar;
+  }catch(err){ console.error(err); res.innerHTML=`<p class="err">No se pudo leer: ${esc(err.message)}</p>`; }
+});
+
+async function publicar(){
+  if(!LISTO) return; const b=$("#pub"), m=$("#pubMsg"); b.disabled=true; m.innerHTML=`<p class="mut">Publicando…</p>`;
+  try{
+    let sha=LISTO.sha;
+    try{ const cur=await gh(`/contents/index.html?ref=${BRANCH}`); sha=cur.sha; }catch(e){}
+    const r=await gh(`/contents/index.html`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:`Stock ${fechaAR(Date.now())} (${LISTO.name})`,content:b64enc(LISTO.out),sha,branch:BRANCH})});
+    const commit=r.commit.sha;
+    m.innerHTML=`<p class="ok">✓ Subido. GitHub está publicando la página…</p>`;
+    const t0=Date.now();
+    while(Date.now()-t0<6*60*1000){
+      await new Promise(ok=>setTimeout(ok,10000));
+      let run=null; try{ const j=await gh(`/actions/runs?head_sha=${commit}&per_page=1`); run=j.workflow_runs&&j.workflow_runs[0]; }catch(e){}
+      if(run&&run.status==="completed"){
+        if(run.conclusion==="success"){ m.innerHTML=`<p class="ok">✅ Listo, la página ya está actualizada. <a href="./" target="_blank">Abrir</a></p><p class="mut">Si en el celular ves lo de antes, cerrá la página y abrila de nuevo.</p>`; LISTO=null; return; }
+        m.innerHTML=`<p class="err">GitHub no pudo publicar la página (a veces falla de su lado).</p><div class="row"><button class="btn" id="retry">Reintentar</button></div>`;
+        $("#retry").onclick=async()=>{ m.innerHTML=`<p class="mut">Reintentando…</p>`; LISTO.out=LISTO.out.replace(/"updatedAt":(\d+)/,(x,n)=>`"updatedAt":${Number(n)+1}`); LISTO.sha=null; b.disabled=false; publicar(); };
+        return;
+      }
+      m.innerHTML=`<p class="ok">✓ Subido. GitHub está publicando la página… (${Math.round((Date.now()-t0)/1000)} s)</p>`;
+    }
+    m.innerHTML=`<p class="warn">Subido, pero GitHub está tardando. En unos minutos debería verse; si no, volvé a subir el Excel.</p>`;
+  }catch(err){ m.innerHTML=`<p class="err">No se pudo publicar: ${esc(err.message)}</p>`; b.disabled=false; }
+}
+</script>
+</body>
+</html>
