@@ -746,7 +746,7 @@ function abrirSubir(){ $("#upFr").src = "subir.html?embed=1"; $("#upOv").style.d
 function cerrarSubir(recargar){ $("#upOv").style.display = "none"; $("#upFr").src = "about:blank"; document.body.style.overflow = ""; updSubir(); if (recargar) location.replace(location.pathname + "?v=" + Date.now()); }
 // Subir Excel en la misma página: elegís el archivo, se controla, ves el resumen y publicás desde acá.
 function cargarLib(){ return window.SubirLib ? Promise.resolve(window.SubirLib) : new Promise((ok,ko)=>{ const sc=document.createElement("script"); sc.src="subir-lib.js?v="+Date.now(); sc.onload=()=>ok(window.SubirLib); sc.onerror=()=>ko(new Error("No se pudo cargar la herramienta de subida. Revisá la conexión.")); document.head.appendChild(sc); }); }
-const upIn = document.createElement("input"); upIn.type="file"; upIn.accept=".xlsx,.xls"; upIn.style.display="none"; document.body.appendChild(upIn);
+const upIn = document.createElement("input"); upIn.type="file"; upIn.accept=".xlsx,.xls,.xlsm,.xlsb,.ods,.fods,.csv,.tsv,.txt,.numbers,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,application/vnd.oasis.opendocument.spreadsheet,text/csv"; upIn.style.display="none"; document.body.appendChild(upIn);
 let upPrep = null;
 function elegirExcel(){ if (!EN_GITHUB) return window.open(SUBIR_URL, "_blank"); upIn.value=""; upIn.click(); }
 upIn.addEventListener("change", async ()=>{
