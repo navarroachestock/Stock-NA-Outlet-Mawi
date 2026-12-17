@@ -129,6 +129,7 @@ h1 span{color:var(--accent)}
 .pg.on{border-color:var(--accent);background:var(--accent);color:#fff}
 .dtos{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .dtos .pg{padding:10px 2px;font-size:13px}
+.pg.esp{width:100%;margin-top:6px;font-size:13px}
 .dtoOtro{display:flex;align-items:center;gap:2px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);padding:0 6px;font-weight:600;font-size:13px}
 .dtoOtro.on{border-color:var(--accent)}
 .dtoOtro input{width:100%;min-width:0;border:0;background:transparent;color:var(--ink);font-size:14px;padding:9px 0;text-align:right;outline:none}
@@ -796,7 +797,9 @@ let cot = {items:[], cliente:"", tel:"", vend:"", desp:false, pago:"efe", dto:0}
 try{ const sv = JSON.parse(localStorage.getItem("na_cot")||"null"); if (sv) cot = Object.assign(cot, sv); }catch{}
 if (cot.desc5){ cot.dto = 5; } delete cot.desc5;
 const DTOS = [5, 7, 9.75];
-const pctTxt = n => String(n).replace(".", ",") + "%";
+// Descuento especial para presupuestos grandes: da el mismo total que cobrar el 93,06% (60% + 40% / 1,21), pero facturado completo.
+const ESP_MIN = 3000000, ESP_PCT = Math.round((1 - (0.6 + 0.4/1.21)) * 1e6) / 1e4; // 6,9421 %
+const pctTxt = n => (Math.round(n*100)/100).toString().replace(".", ",") + "%";
 function saveCot(){ try{ localStorage.setItem("na_cot", JSON.stringify(cot)); }catch{} updCotBtn(); }
 function inCot(code){ return cot.items.some(i=>i.code===code); }
 function prodBy(code){ return products.find(p=>p.codigo===code); }
@@ -996,7 +999,8 @@ function openCot(focusCode){
     <div id="cD5w" style="display:${puedeDesc5()?"block":"none"};margin-top:10px">
       <div style="font-size:14px;font-weight:600;margin-bottom:6px">Descuento efectivo / transferencia <span style="font-weight:400;color:var(--muted)">(no aplica a ofertas)</span></div>
       <div class="dtos"><button class="pg${!cot.dto?" on":""}" data-dto="0">Sin desc.</button>${DTOS.map(d=>`<button class="pg${cot.dto===d?" on":""}" data-dto="${d}">${pctTxt(d)}</button>`).join("")}
-        <label class="dtoOtro${cot.dto&&!DTOS.includes(cot.dto)?" on":""}"><input id="cDtoOtro" type="text" inputmode="decimal" placeholder="Otro" value="${cot.dto&&!DTOS.includes(cot.dto)?String(cot.dto).replace(".",","):""}">%</label></div>
+        <label class="dtoOtro${cot.dto&&!DTOS.includes(cot.dto)&&cot.dto!==ESP_PCT?" on":""}"><input id="cDtoOtro" type="text" inputmode="decimal" placeholder="Otro" value="${cot.dto&&!DTOS.includes(cot.dto)&&cot.dto!==ESP_PCT?String(cot.dto).replace(".",","):""}">%</label></div>
+      <button class="pg esp${cot.dto===ESP_PCT?" on":""}" id="cEsp" data-dto="${ESP_PCT}" style="display:none">⭐ Especial obra grande (más de $ 3.000.000): ${pctTxt(ESP_PCT)}</button>
     </div>
     <div id="cTot">${totHtml()}</div>
     <p class="mut" style="font-size:12px">Precios vigentes al ${hoy()}. Se redondea a cajas completas.</p>
@@ -1021,8 +1025,11 @@ function openCot(focusCode){
   const refresh = ()=>{ cot.items.forEach((it,i)=>{ const el = $("#calc"+i); if (el) el.innerHTML = calcHtml(lineCalc(it)); const pe = $("#peg"+i); if (pe) pe.innerHTML = pegHtml(it,i); });
     $("#cVirt").innerHTML = virtHtml(); bindPeg();
     $("#cD5w").style.display = puedeDesc5() ? "block" : "none";
-    $("#sheet").querySelectorAll("[data-dto]").forEach(x=>x.classList.toggle("on", +x.dataset.dto===cot.dto && (cot.dto===0 || DTOS.includes(cot.dto))));
-    $("#cD5w").querySelector(".dtoOtro").classList.toggle("on", cot.dto>0 && !DTOS.includes(cot.dto));
+    const espOk = cotBase() >= ESP_MIN;
+    if (!espOk && cot.dto===ESP_PCT) cot.dto = 0;
+    $("#cEsp").style.display = espOk ? "block" : "none";
+    $("#sheet").querySelectorAll("[data-dto]").forEach(x=>x.classList.toggle("on", +x.dataset.dto===cot.dto && (cot.dto===0 || DTOS.includes(cot.dto) || cot.dto===ESP_PCT)));
+    $("#cD5w").querySelector(".dtoOtro").classList.toggle("on", cot.dto>0 && !DTOS.includes(cot.dto) && cot.dto!==ESP_PCT);
     $("#cTot").innerHTML = totHtml(); const n = waNum(cot.tel);
     $("#cWa").href = `https://wa.me/${n}?text=${encodeURIComponent(cotText())}`;
     $("#cWa").textContent = n ? `Enviar por WhatsApp a ${cot.tel.trim()}` : "Enviar por WhatsApp (elegís el contacto)";
