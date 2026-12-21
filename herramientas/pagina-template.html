@@ -131,6 +131,9 @@ h1 span{color:var(--accent)}
 .dtos .pg{padding:10px 2px;font-size:13px}
 .mini{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
 .mini select{font-size:14px;padding:6px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.nivt{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:6px 0 2px}
+.nivt>div{background:var(--chip);border-radius:10px;padding:8px;font-size:13px;display:flex;flex-direction:column;gap:2px}
+.nivt small{color:var(--muted);font-size:11px}
 .espw{align-items:flex-start;background:var(--chip);border-radius:10px;padding:10px;margin-top:10px}
 .espw input{margin-top:3px}
 .espw small{color:var(--muted);font-size:12px}
@@ -1129,8 +1132,11 @@ function openCot(focusCode){
         <label class="mini">Junta <select data-junta="${i}">${juntas.map(j=>`<option value="${j}"${j===pa.j?" selected":""}>${String(j).replace(".",",")} mm</option>`).join("")}</select></label></div>`:""}
       <div class="pegs">${fmt(pa.kgm2,3)} kg/m² · junta ${String(pa.j).replace(".",",")} mm × espesor ≈ ${String(pa.e).replace(".",",")} mm · +10% desperdicio · fórmula oficial Weber${!cols.length?` · <span class="warn">no hay pastina Prestige en el stock de hoy</span>`:""}</div>`; };
   const nivHtml = (it,i)=>{ const nv = nivCalc(it); if (!nv) return "";
-    return `<label class="chk pegc" style="margin-top:8px"><input type="checkbox" data-niv="${i}" ${it.niv?"checked":""}> Agregar niveladores: <b>${nv.torn?fmt(nv.torn,0):"–"} tornillos</b>${nv.torn?` <span class="mut">(${nv.bolsas} ${nv.bolsas===1?"bolsa":"bolsas"} de 125)</span>`:""}</label>
-      <div class="pegs">${fmt(nv.pm2,1)} niveladores por m² para este formato (tabla oficial de fabricante) · +5% · las tuercas (bolsa de 40) se reutilizan: se calculan para ~${NIV_DIA_M2} m² por día de colocación</div>`; };
+    const tu = Math.min(nv.tuerNec, nv.torn), tb = tu ? Math.max(1, Math.ceil(tu/NIV_TUER_U - 1e-9)) : 0;
+    return `<label class="chk pegc" style="margin-top:8px"><input type="checkbox" data-niv="${i}" ${it.niv?"checked":""}> Agregar niveladores</label>
+      ${nv.torn?`<div class="nivt"><div><b>Tornillos de anclaje</b><span>${fmt(nv.torn,0)} u. → <b>${nv.bolsas} ${nv.bolsas===1?"bolsa":"bolsas"} de 125</b></span><small>Se usa uno por nivelador y queda en el piso.</small></div>
+        <div><b>Tuercas</b><span>${fmt(tu,0)} u. → <b>${tb} ${tb===1?"bolsa":"bolsas"} de 40</b></span><small>Se reutilizan: alcanzan para ~${NIV_DIA_M2} m² por día de colocación.</small></div></div>`:""}
+      <div class="pegs">${fmt(nv.pm2,1)} niveladores por m² para este formato (tabla oficial de fabricante) · +5%</div>`; };
   const virtHtml = ()=>{ const v = virtuales(); if (!v.length) return "";
     return `<div class="orgt" style="margin-top:12px">Materiales calculados (pegamento, pastina y niveladores)</div>` + v.map(it=>{ const c = lineCalc(it);
       return `<div class="ci virt"><div class="t">${esc(c?c.p.nombre:it.code)}</div><div class="calc">${c?calcHtml(c):`<span class="warn">No figura en el stock de hoy.</span>`}</div></div>`; }).join(""); };
