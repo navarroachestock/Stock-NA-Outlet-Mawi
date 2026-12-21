@@ -344,13 +344,13 @@ const NIV_T = {10:[1984],20:[976,480],30:[971,475,420],40:[720,352,307,224],50:[
   300:[311,151,111,79,67,56,39,38,40,29,29,21,20],320:[248,120,80,56,48,40,24,24,24,16,16,8,8],400:[248,120,80,56,48,40,24,24,24,16,16,8,8]};
 const NIV_Y = [10,20,30,40,50,60,80,90,100,120,150,160,180];
 const cerca = (arr,v) => arr.reduce((b,x)=>Math.abs(x-v)<Math.abs(b-v)?x:b, arr[0]);
-// Manual oficial de Ilva (2025), sección 5.7 "Sistema de nivelación": tornillos por m² según formato.
+// Manual de colocación de porcelanato Ilva (2025), sección 5.7 "Sistema de nivelación" (sistema tornillo + tuerca): tornillos por m² según formato. Los niveladores que vende el local no son marca Ilva; es el mismo tipo de sistema.
 const NIV_ILVA = [[20,120,21],[22.5,90,22],[30,60,22],[45,90,12],[60,60,11],[60,120,8],[90,90,7]];
 function nivPorM2(dm){
   const il = NIV_ILVA.find(([a,b])=> Math.abs(dm.mn-a)/a <= 0.07 && Math.abs(dm.mx-b)/b <= 0.07);
-  if (il) return {v: il[2], src: "manual oficial Ilva"};
+  if (il) return {v: il[2], src: "rendimiento del sistema tornillo y tuerca según el manual de colocación de porcelanato Ilva"};
   const X = cerca(NIV_X, dm.mx), fila = NIV_T[X]; const ys = NIV_Y.slice(0, fila.length); const Y = cerca(ys, Math.min(dm.mn, X));
-  return {v: fila[ys.indexOf(Y)] / 10, src: "tabla de fabricante de niveladores (formato no incluido en el manual Ilva)"}; }
+  return {v: fila[ys.indexOf(Y)] / 10, src: "tabla de fabricante de sistemas de nivelación, porque este formato no figura en el manual de colocación"}; }
 const NIV_TORN = "TORNILNIVBLS", NIV_TUER = "TUERCANIVBLS", NIV_TORN_U = 125, NIV_TUER_U = 40, NIV_DIA_M2 = 20;
 function nivCalc(it){
   const p = prodBy(it.code); if (!p || p.unit || p.cat!=="piso") return null; const dm = placaDim(p); if (!dm || dm.mx < 30 || dm.mn < 10) return null; // revestimientos chicos no llevan niveladores
