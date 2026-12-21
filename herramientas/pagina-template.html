@@ -990,7 +990,7 @@ function virtuales(){
   for (const [c,kg] of kgCol) add(c, Math.ceil(kg/PAST_KG - 1e-9));
   // niveladores: tornillos por cantidad total; tuercas (reutilizables) para un día de colocación (~20 m²)
   let torn = 0, tuer = 0; for (const it of cot.items){ if (!it.niv) continue; const nv = nivCalc(it); if (!nv) continue; torn += nv.torn; tuer = Math.max(tuer, nv.tuerNec); }
-  if (torn){ add(NIV_TORN, Math.ceil(torn/NIV_TORN_U - 1e-9)); add(NIV_TUER, Math.max(1, Math.ceil(Math.min(tuer, torn)/NIV_TUER_U - 1e-9))); }
+  if (torn){ const b = Math.ceil(torn/NIV_TORN_U - 1e-9); add(NIV_TORN, b); add(NIV_TUER, b); } // 1 bolsa de tuercas (40, reutilizables) por cada bolsa de tornillos (125)
   return [...m.entries()].map(([code,q])=>({code, q:String(q), virtual:true}));
 }
 const todos = () => [...cot.items, ...virtuales()];
@@ -1138,10 +1138,10 @@ function openCot(focusCode){
         <label class="mini">Junta <select data-junta="${i}">${juntas.map(j=>`<option value="${j}"${j===pa.j?" selected":""}>${String(j).replace(".",",")} mm</option>`).join("")}</select></label></div>`:""}
       <div class="pegs">${fmt(pa.kgm2,3)} kg/m² · junta ${String(pa.j).replace(".",",")} mm × espesor ≈ ${String(pa.e).replace(".",",")} mm · +10% desperdicio · fórmula oficial Weber${!cols.length?` · <span class="warn">no hay pastina Prestige en el stock de hoy</span>`:""}</div>`; };
   const nivHtml = (it,i)=>{ const nv = nivCalc(it); if (!nv) return "";
-    const tu = Math.min(nv.tuerNec, nv.torn), tb = tu ? Math.max(1, Math.ceil(tu/NIV_TUER_U - 1e-9)) : 0;
+    const tb = nv.bolsas, tu = tb * NIV_TUER_U;
     return `<label class="chk pegc" style="margin-top:8px"><input type="checkbox" data-niv="${i}" ${it.niv?"checked":""}> Agregar niveladores</label>
       ${nv.torn?`<div class="nivt"><div><b>Tornillos de anclaje</b><span>${fmt(nv.torn,0)} u. → <b>${nv.bolsas} ${nv.bolsas===1?"bolsa":"bolsas"} de 125</b></span><small>Uno por nivelador; es descartable.</small></div>
-        <div><b>Tuercas</b><span>${fmt(tu,0)} u. → <b>${tb} ${tb===1?"bolsa":"bolsas"} de 40</b></span><small>Reutilizables: calculadas para ~${NIV_DIA_M2} m² por día de colocación.</small></div></div>`:""}
+        <div><b>Tuercas</b><span>${fmt(tu,0)} u. → <b>${tb} ${tb===1?"bolsa":"bolsas"} de 40</b></span><small>Reutilizables: 1 bolsa por cada bolsa de tornillos.</small></div></div>`:""}
       <div class="pegs">${fmt(nv.pm2,1)} tornillos por m² para este formato (${nv.src}) · +5% · junta mínima 2 mm con separadores</div>`; };
   const virtHtml = ()=>{ const v = virtuales(); if (!v.length) return "";
     return `<div class="orgt" style="margin-top:12px">Materiales calculados (pegamento, pastina y niveladores)</div>` + v.map(it=>{ const c = lineCalc(it);
