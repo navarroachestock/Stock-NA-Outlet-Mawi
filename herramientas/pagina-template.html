@@ -129,6 +129,8 @@ h1 span{color:var(--accent)}
 .pg.on{border-color:var(--accent);background:var(--accent);color:#fff}
 .dtos{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
 .dtos .pg{padding:10px 2px;font-size:13px}
+.mini{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600}
+.mini select{font-size:14px;padding:6px 8px;border-radius:8px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 .espw{align-items:flex-start;background:var(--chip);border-radius:10px;padding:10px;margin-top:10px}
 .espw input{margin-top:3px}
 .espw small{color:var(--muted);font-size:12px}
@@ -189,6 +191,14 @@ h1 span{color:var(--accent)}
 mark{background:transparent;color:var(--accent);font-weight:800}
 .medw{display:flex;align-items:center;gap:8px;margin-top:8px}
 .medw select.on{border-color:var(--ink);font-weight:700}
+.cb{position:relative;flex:1;min-width:0}
+.cbi{width:100%;box-sizing:border-box;font-size:15px;padding:8px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
+.cb.on .cbi{border-color:var(--ink);font-weight:700}
+.cbl{display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:60;max-height:300px;overflow:auto;background:var(--card);border:1.5px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.cbo{padding:10px 12px;font-size:15px;cursor:pointer;border-bottom:1px solid var(--line)}
+.cbo:last-child{border-bottom:0}
+.cbo.act{background:var(--chip)}.cbo.sel{font-weight:700}
+.cbv{padding:10px 12px;color:var(--muted);font-size:14px}
 .medw select{flex:1;min-width:0;font-size:15px;padding:7px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink)}
 .medw button{border:0;background:var(--chip);color:var(--ink);border-radius:50%;width:32px;height:32px;font-size:18px}
 .cpy{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:3px 8px;margin:-3px 0 -3px -8px;border-radius:8px;-webkit-tap-highlight-color:transparent}
@@ -293,15 +303,51 @@ function tipoPiso(p){
 }
 // Peso aproximado por caja (solo porcelanatos y cerámicos). Espesor: el del nombre ("6MM", "8MM") o uno típico del formato.
 // kg/m² ≈ espesor(mm) × 2,3 en porcelanato y × 2,05 en cerámica (calibrado con fichas de Ilva, San Lorenzo y otras).
+function placaDim(p){ const d = p.nombre.match(DIMANY); if (!d) return null;
+  const a = parseFloat(d[1].replace(",",".")), b = parseFloat(d[2].replace(",","."));
+  return (a>0 && b>0) ? {a, b, mx:Math.max(a,b), mn:Math.min(a,b)} : null; }
+// espesor en mm: el del nombre ("6MM") o uno típico del formato
+function espesorMM(p){ const dm = placaDim(p); if (!dm) return null; const tipo = tipoPiso(p);
+  const em = p.nombre.match(/(\d+(?:[.,]\d)?)\s*MM\b/i); let t = em ? parseFloat(em[1].replace(",",".")) : 0;
+  if (!(t>=3 && t<=20)) t = tipo==="cer" ? 7.5 : (dm.mx>=120 && dm.mn>=100 ? 10 : dm.mn<=30 ? 8.5 : dm.mx>=80 ? 9.5 : 8.5);
+  return t; }
 function pesoCaja(p){
   if (p.unit || !p.mc || p.cat!=="piso") return null;
-  const d = p.nombre.match(DIMANY); if (!d) return null;
-  const a = parseFloat(d[1].replace(",",".")), b = parseFloat(d[2].replace(",","."));
-  const mx = Math.max(a,b), mn = Math.min(a,b), tipo = tipoPiso(p);
-  const em = p.nombre.match(/(\d+(?:[.,]\d)?)\s*MM\b/i); let t = em ? parseFloat(em[1].replace(",",".")) : 0;
-  if (!(t>=3 && t<=20)) t = tipo==="cer" ? 7.5 : (mx>=120 && mn>=100 ? 10 : mn<=30 ? 8.5 : mx>=80 ? 9.5 : 8.5);
-  const kg = p.mc * t * (tipo==="cer" ? 2.05 : 2.3);
-  return Math.round(kg);
+  const t = espesorMM(p); if (!t) return null;
+  return Math.round(p.mc * t * (tipoPiso(p)==="cer" ? 2.05 : 2.3));
+}
+/* ---- Pastina Weber Prestige (bolsas de 5 kg) ----
+   Fórmula de Saint-Gobain Weber: consumo (kg/m²) = 0,16 × junta(mm) × espesor(mm) × (A+B)/(A×B), con A y B en cm. +10% de desperdicio. */
+const PAST_KG = 5, PAST_DESP = 0.10;
+const pastinas = () => products.filter(x=>/^WEBER\.COLOR .*PTG X5KG/i.test(x.nombre) && x.pm);
+const pastColor = x => x.nombre.replace(/^WEBER\.COLOR\s*/i,"").replace(/\s*PTG X5KG.*$/i,"").trim();
+function juntaDef(p){ return tipoPiso(p)==="cer" ? 3 : 2; }
+function pastCalc(it){
+  const p = prodBy(it.code); if (!p || p.unit || p.cat!=="piso") return null; const dm = placaDim(p); if (!dm) return null;
+  const c = lineCalc(it); const m2 = c ? (c.cajas!=null ? c.m2 : c.m2) : 0;
+  const j = +it.junta > 0 ? +it.junta : juntaDef(p), e = espesorMM(p);
+  const kgm2 = 0.16 * j * e * (dm.a + dm.b) / (dm.a * dm.b);
+  const kg = m2 * kgm2 * (1 + PAST_DESP);
+  const lista = pastinas(); const code = (it.pasCode && prodBy(it.pasCode)) ? it.pasCode : ((lista.find(x=>/GRIS PERLA/i.test(x.nombre))||lista[0]||{}).codigo);
+  return {j, e, kgm2, kg, m2, bolsas: kg>0 ? Math.ceil(kg/PAST_KG - 1e-9) : 0, code, pas: prodBy(code)};
+}
+/* ---- Niveladores (tornillo de anclaje x125 y tuerca x40) ----
+   Cantidad por m² según formato: tabla oficial de Progress Profiles (niveladores cada 10 m²). Se toma la medida más cercana. */
+const NIV_X = [10,20,30,40,50,60,80,90,100,120,150,160,180,200,240,260,300,320,400];
+const NIV_T = {10:[1984],20:[976,480],30:[971,475,420],40:[720,352,307,224],50:[595,291,256,187,156],60:[501,245,215,157,131,110],
+  80:[468,228,183,132,111,93,72],90:[437,213,173,125,105,88,69,66],100:[499,243,193,139,117,98,75,72,78],120:[405,197,152,109,92,77,57,55,59,44],
+  150:[405,197,152,109,92,77,57,55,59,44,44],160:[404,196,141,100,85,71,48,47,49,35,35,24],180:[373,181,131,93,79,66,45,44,46,33,33,23,22],
+  200:[373,181,131,93,79,66,45,44,46,33,33,23,22],240:[280,136,101,72,61,51,36,35,37,27,27,20,19],260:[311,151,111,79,67,56,39,38,40,29,29,21,20],
+  300:[311,151,111,79,67,56,39,38,40,29,29,21,20],320:[248,120,80,56,48,40,24,24,24,16,16,8,8],400:[248,120,80,56,48,40,24,24,24,16,16,8,8]};
+const NIV_Y = [10,20,30,40,50,60,80,90,100,120,150,160,180];
+const cerca = (arr,v) => arr.reduce((b,x)=>Math.abs(x-v)<Math.abs(b-v)?x:b, arr[0]);
+function nivPorM2(dm){ const X = cerca(NIV_X, dm.mx), fila = NIV_T[X]; const ys = NIV_Y.slice(0, fila.length); const Y = cerca(ys, Math.min(dm.mn, X)); return fila[ys.indexOf(Y)] / 10; }
+const NIV_TORN = "TORNILNIVBLS", NIV_TUER = "TUERCANIVBLS", NIV_TORN_U = 125, NIV_TUER_U = 40, NIV_DIA_M2 = 20;
+function nivCalc(it){
+  const p = prodBy(it.code); if (!p || p.unit || p.cat!=="piso") return null; const dm = placaDim(p); if (!dm) return null;
+  const c = lineCalc(it); const m2 = c ? c.m2 : 0; const pm2 = nivPorM2(dm);
+  const torn = Math.ceil(m2 * pm2 * 1.05 - 1e-9);
+  return {pm2, m2, torn, bolsas: torn ? Math.ceil(torn/NIV_TORN_U - 1e-9) : 0, tuerNec: Math.ceil(Math.min(m2, NIV_DIA_M2) * pm2 - 1e-9)};
 }
 // Orden fijo de Acompañamiento: pegamentos en este orden, después pastinas, tornillos y tuercas
 const ACOMP_ORDEN = ["92-0021","92-0102","92-0126","92-0151","92-0143"];
@@ -793,15 +839,40 @@ function fillMed(){
   const opts = [...c.entries()].sort((a,b)=>a[1].area-b[1].area || a[0].localeCompare(b[0]));
   $("#med").innerHTML = `<option value="all">Todas las medidas</option>` + opts.map(([k,o])=>`<option value="${esc(k)}">${esc(k)} (${o.n})</option>`).join("");
   if (med!=="all" && !c.has(med)) med = "all";
-  $("#med").value = med;
+  $("#med").value = med; try{ syncMed(); }catch(e){}
 }
 function fillMar(){
   const c = new Map(); for (const p of products){ if (!p.mar || !p.any) continue; c.set(p.mar,(c.get(p.mar)||0)+1); }
   const opts = [...c.entries()].sort((a,b)=>a[0].localeCompare(b[0],"es"));
   $("#mar").innerHTML = `<option value="all">Todas las marcas</option>` + opts.map(([k,n])=>`<option value="${esc(k)}">${esc(k)} (${n})</option>`).join("");
-  $("#mar").value = mar;
+  $("#mar").value = mar; try{ syncMar(); }catch(e){}
 }
-function selUpd(){ $("#medClr").style.display = (med==="all" && mar==="all") ? "none" : "block"; $("#med").classList.toggle("on", med!=="all"); $("#mar").classList.toggle("on", mar!=="all"); limit = MAX_SHOW; render(); window.scrollTo(0,0); }
+// Marca y Medida: se puede elegir de la lista o escribir ("alb" → Alberdi, "80" → 80x80…)
+function combo(sel, ph){
+  const w = document.createElement("div"); w.className = "cb"; sel.parentNode.insertBefore(w, sel); w.appendChild(sel); sel.style.display = "none";
+  const inp = document.createElement("input"); inp.type = "search"; inp.className = "cbi"; inp.placeholder = ph; inp.autocomplete = "off"; inp.setAttribute("aria-label", ph);
+  const ls = document.createElement("div"); ls.className = "cbl"; w.appendChild(inp); w.appendChild(ls);
+  const txt = o => o.textContent;
+  let act = -1, vis = [];
+  const pinta = ()=>{ const q = norm(inp.value).replace(/\s+/g,""); const ops = [...sel.options];
+    vis = q ? ops.filter(o=>o.value!=="all" && norm(txt(o)).replace(/\s+/g,"").includes(q)) : ops;
+    vis.sort((a,b)=> q ? (norm(txt(a)).startsWith(q)?0:1) - (norm(txt(b)).startsWith(q)?0:1) : 0);
+    act = vis.length ? 0 : -1;
+    ls.innerHTML = vis.length ? vis.map((o,k)=>`<div class="cbo${o.value===sel.value?" sel":""}${k===act?" act":""}" data-k="${k}">${esc(txt(o))}</div>`).join("") : `<div class="cbv">No hay coincidencias</div>`;
+    ls.style.display = "block"; };
+  const elegir = o=>{ sel.value = o.value; sel.dispatchEvent(new Event("change")); sync(); ls.style.display = "none"; inp.blur(); };
+  const sync = ()=>{ const o = sel.options[sel.selectedIndex]; inp.value = (o && o.value!=="all") ? txt(o).replace(/\s*\(\d+\)$/,"") : ""; w.classList.toggle("on", sel.value!=="all"); };
+  inp.addEventListener("focus", ()=>{ inp.select(); pinta(); });
+  inp.addEventListener("input", ()=>{ if (!inp.value && sel.value!=="all"){ sel.value = "all"; sel.dispatchEvent(new Event("change")); w.classList.remove("on"); } pinta(); });
+  inp.addEventListener("keydown", e=>{ if (e.key==="ArrowDown"||e.key==="ArrowUp"){ e.preventDefault(); if (!vis.length) return; act = (act + (e.key==="ArrowDown"?1:-1) + vis.length) % vis.length; ls.querySelectorAll(".cbo").forEach((d,k)=>d.classList.toggle("act",k===act)); }
+    else if (e.key==="Enter"){ e.preventDefault(); if (act>=0 && vis[act]) elegir(vis[act]); } else if (e.key==="Escape"){ ls.style.display="none"; sync(); inp.blur(); } });
+  ls.addEventListener("mousedown", e=>{ const d = e.target.closest(".cbo"); if (d){ e.preventDefault(); elegir(vis[+d.dataset.k]); } });
+  inp.addEventListener("blur", ()=> setTimeout(()=>{ ls.style.display = "none"; sync(); }, 150));
+  sel.addEventListener("change", sync);
+  return sync;
+}
+const syncMar = combo($("#mar"), "Marca (todas)"), syncMed = combo($("#med"), "Medida (todas)");
+function selUpd(){ syncMar(); syncMed(); $("#medClr").style.display = (med==="all" && mar==="all") ? "none" : "block"; $("#med").classList.toggle("on", med!=="all"); $("#mar").classList.toggle("on", mar!=="all"); limit = MAX_SHOW; render(); window.scrollTo(0,0); }
 $("#med").onchange = e=>{ med = e.target.value; selUpd(); };
 $("#mar").onchange = e=>{ mar = e.target.value; fillMed(); selUpd(); };
 $("#medClr").onclick = ()=>{ med = "all"; mar = "all"; $("#med").value = "all"; $("#mar").value = "all"; fillMed(); selUpd(); };
@@ -903,9 +974,14 @@ function pegCalc(it){
   return {tipo, sug, code, bolsas: q ? Math.ceil(q/M2_POR_BOLSA - 1e-9) : 0, peg: prodBy(code)};
 }
 function virtuales(){
-  const m = new Map();
-  for (const it of cot.items){ if (!it.peg) continue; const pc = pegCalc(it); if (!pc || !pc.bolsas) continue;
-    m.set(pc.code, (m.get(pc.code)||0) + pc.bolsas); }
+  const m = new Map(), add = (c,q)=>{ if (c && q) m.set(c, (m.get(c)||0) + q); };
+  for (const it of cot.items){ if (!it.peg) continue; const pc = pegCalc(it); if (pc && pc.bolsas) add(pc.code, pc.bolsas); }
+  // pastina: se suman los kilos de todos los productos del mismo color y se redondea a bolsas de 5 kg
+  const kgCol = new Map(); for (const it of cot.items){ if (!it.pas) continue; const pa = pastCalc(it); if (pa && pa.kg && pa.code) kgCol.set(pa.code, (kgCol.get(pa.code)||0) + pa.kg); }
+  for (const [c,kg] of kgCol) add(c, Math.ceil(kg/PAST_KG - 1e-9));
+  // niveladores: tornillos por cantidad total; tuercas (reutilizables) para un día de colocación (~20 m²)
+  let torn = 0, tuer = 0; for (const it of cot.items){ if (!it.niv) continue; const nv = nivCalc(it); if (!nv) continue; torn += nv.torn; tuer = Math.max(tuer, nv.tuerNec); }
+  if (torn){ add(NIV_TORN, Math.ceil(torn/NIV_TORN_U - 1e-9)); add(NIV_TUER, Math.max(1, Math.ceil(Math.min(tuer, torn)/NIV_TUER_U - 1e-9))); }
   return [...m.entries()].map(([code,q])=>({code, q:String(q), virtual:true}));
 }
 const todos = () => [...cot.items, ...virtuales()];
@@ -1044,14 +1120,28 @@ function openCot(focusCode){
       return `<button class="pgo${c===pc.code?" on":""}" data-pgo="${i}" data-c="${c}">${t}${c===sug?" ★":""}<small>${pr?money(pr):"sin stock"}</small></button>`; }).join("");
     return `<label class="chk pegc"><input type="checkbox" data-peg="${i}" ${it.peg?"checked":""}> Agregar pegamento: <b>${pc.bolsas||"–"} ${pc.bolsas===1?"bolsa":"bolsas"}</b> ${esc(nom)}</label>
       ${it.peg?`<div class="pgdo"><label class="chk pegc losa"><input type="checkbox" data-ext="${i}" ${it.ext?"checked":""}> Exterior</label><label class="chk pegc losa"><input type="checkbox" data-losa="${i}" ${it.losa?"checked":""}> Losa radiante</label></div><div class="pgos">${opc}</div>`:""}
-      <div class="pegs">★ Sugerido: ${esc((PEG_OPC.find(x=>x[0]===sug)||[])[1]||"")} (${esc(pc.sug.por)}) · 1 bolsa cada ${M2_POR_BOLSA} m²${!pc.peg?` · <span class="warn">ese pegamento no figura en el stock de hoy</span>`:""}</div>`; };
+      <div class="pegs">★ Sugerido: ${esc((PEG_OPC.find(x=>x[0]===sug)||[])[1]||"")} (${esc(pc.sug.por)}) · 1 bolsa cada ${M2_POR_BOLSA} m²${!pc.peg?` · <span class="warn">ese pegamento no figura en el stock de hoy</span>`:""}</div>` + pasHtml(it,i) + nivHtml(it,i); };
+  const pasHtml = (it,i)=>{ const pa = pastCalc(it); if (!pa) return "";
+    const cols = pastinas(); const juntas = [1.5,2,3,4,5,6,8,10];
+    return `<label class="chk pegc" style="margin-top:8px"><input type="checkbox" data-pas="${i}" ${it.pas?"checked":""}> Agregar pastina Weber Prestige: <b>${pa.bolsas||"–"} ${pa.bolsas===1?"bolsa":"bolsas"} de 5 kg</b>${pa.kg?` <span class="mut">(${fmt(pa.kg,1)} kg)</span>`:""}</label>
+      ${it.pas?`<div class="pgdo" style="flex-wrap:wrap;gap:6px">
+        <label class="mini">Color <select data-pasc="${i}">${cols.map(x=>`<option value="${esc(x.codigo)}"${x.codigo===pa.code?" selected":""}>${esc(pastColor(x))}${x.any?"":" (sin stock)"}</option>`).join("")}</select></label>
+        <label class="mini">Junta <select data-junta="${i}">${juntas.map(j=>`<option value="${j}"${j===pa.j?" selected":""}>${String(j).replace(".",",")} mm</option>`).join("")}</select></label></div>`:""}
+      <div class="pegs">${fmt(pa.kgm2,3)} kg/m² · junta ${String(pa.j).replace(".",",")} mm × espesor ≈ ${String(pa.e).replace(".",",")} mm · +10% desperdicio · fórmula oficial Weber${!cols.length?` · <span class="warn">no hay pastina Prestige en el stock de hoy</span>`:""}</div>`; };
+  const nivHtml = (it,i)=>{ const nv = nivCalc(it); if (!nv) return "";
+    return `<label class="chk pegc" style="margin-top:8px"><input type="checkbox" data-niv="${i}" ${it.niv?"checked":""}> Agregar niveladores: <b>${nv.torn?fmt(nv.torn,0):"–"} tornillos</b>${nv.torn?` <span class="mut">(${nv.bolsas} ${nv.bolsas===1?"bolsa":"bolsas"} de 125)</span>`:""}</label>
+      <div class="pegs">${fmt(nv.pm2,1)} niveladores por m² para este formato (tabla oficial de fabricante) · +5% · las tuercas (bolsa de 40) se reutilizan: se calculan para ~${NIV_DIA_M2} m² por día de colocación</div>`; };
   const virtHtml = ()=>{ const v = virtuales(); if (!v.length) return "";
-    return `<div class="orgt" style="margin-top:12px">Pegamento calculado</div>` + v.map(it=>{ const c = lineCalc(it);
+    return `<div class="orgt" style="margin-top:12px">Materiales calculados (pegamento, pastina y niveladores)</div>` + v.map(it=>{ const c = lineCalc(it);
       return `<div class="ci virt"><div class="t">${esc(c?c.p.nombre:it.code)}</div><div class="calc">${c?calcHtml(c):`<span class="warn">No figura en el stock de hoy.</span>`}</div></div>`; }).join(""); };
   const bindPeg = ()=>{ $("#sheet").querySelectorAll("[data-peg]").forEach(cb=> cb.onchange = ()=>{ cot.items[+cb.dataset.peg].peg = cb.checked; refresh(); });
     $("#sheet").querySelectorAll("[data-losa]").forEach(cb=> cb.onchange = ()=>{ const it = cot.items[+cb.dataset.losa]; it.losa = cb.checked; delete it.pegCode; refresh(); });
     $("#sheet").querySelectorAll("[data-ext]").forEach(cb=> cb.onchange = ()=>{ const it = cot.items[+cb.dataset.ext]; it.ext = cb.checked; delete it.pegCode; refresh(); });
-    $("#sheet").querySelectorAll("[data-pgo]").forEach(b=> b.onclick = e=>{ e.preventDefault(); cot.items[+b.dataset.pgo].pegCode = b.dataset.c; refresh(); }); };
+    $("#sheet").querySelectorAll("[data-pgo]").forEach(b=> b.onclick = e=>{ e.preventDefault(); cot.items[+b.dataset.pgo].pegCode = b.dataset.c; refresh(); });
+    $("#sheet").querySelectorAll("[data-pas]").forEach(cb=> cb.onchange = ()=>{ cot.items[+cb.dataset.pas].pas = cb.checked; refresh(); });
+    $("#sheet").querySelectorAll("[data-pasc]").forEach(se=> se.onchange = ()=>{ cot.items[+se.dataset.pasc].pasCode = se.value; refresh(); });
+    $("#sheet").querySelectorAll("[data-junta]").forEach(se=> se.onchange = ()=>{ cot.items[+se.dataset.junta].junta = +se.value; refresh(); });
+    $("#sheet").querySelectorAll("[data-niv]").forEach(cb=> cb.onchange = ()=>{ cot.items[+cb.dataset.niv].niv = cb.checked; refresh(); }); };
   const refresh = ()=>{ cot.items.forEach((it,i)=>{ const el = $("#calc"+i); if (el) el.innerHTML = calcHtml(lineCalc(it)); const pe = $("#peg"+i); if (pe) pe.innerHTML = pegHtml(it,i); });
     $("#cVirt").innerHTML = virtHtml(); bindPeg();
     $("#cD5w").style.display = puedeDesc5() ? "block" : "none";
