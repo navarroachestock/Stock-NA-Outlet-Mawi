@@ -344,13 +344,19 @@ const NIV_T = {10:[1984],20:[976,480],30:[971,475,420],40:[720,352,307,224],50:[
   300:[311,151,111,79,67,56,39,38,40,29,29,21,20],320:[248,120,80,56,48,40,24,24,24,16,16,8,8],400:[248,120,80,56,48,40,24,24,24,16,16,8,8]};
 const NIV_Y = [10,20,30,40,50,60,80,90,100,120,150,160,180];
 const cerca = (arr,v) => arr.reduce((b,x)=>Math.abs(x-v)<Math.abs(b-v)?x:b, arr[0]);
-function nivPorM2(dm){ const X = cerca(NIV_X, dm.mx), fila = NIV_T[X]; const ys = NIV_Y.slice(0, fila.length); const Y = cerca(ys, Math.min(dm.mn, X)); return fila[ys.indexOf(Y)] / 10; }
+// Manual oficial de Ilva (2025), sección 5.7 "Sistema de nivelación": tornillos por m² según formato.
+const NIV_ILVA = [[20,120,21],[22.5,90,22],[30,60,22],[45,90,12],[60,60,11],[60,120,8],[90,90,7]];
+function nivPorM2(dm){
+  const il = NIV_ILVA.find(([a,b])=> Math.abs(dm.mn-a)/a <= 0.07 && Math.abs(dm.mx-b)/b <= 0.07);
+  if (il) return {v: il[2], src: "manual oficial Ilva"};
+  const X = cerca(NIV_X, dm.mx), fila = NIV_T[X]; const ys = NIV_Y.slice(0, fila.length); const Y = cerca(ys, Math.min(dm.mn, X));
+  return {v: fila[ys.indexOf(Y)] / 10, src: "tabla de fabricante de niveladores (formato no incluido en el manual Ilva)"}; }
 const NIV_TORN = "TORNILNIVBLS", NIV_TUER = "TUERCANIVBLS", NIV_TORN_U = 125, NIV_TUER_U = 40, NIV_DIA_M2 = 20;
 function nivCalc(it){
-  const p = prodBy(it.code); if (!p || p.unit || p.cat!=="piso") return null; const dm = placaDim(p); if (!dm) return null;
-  const c = lineCalc(it); const m2 = c ? c.m2 : 0; const pm2 = nivPorM2(dm);
+  const p = prodBy(it.code); if (!p || p.unit || p.cat!=="piso") return null; const dm = placaDim(p); if (!dm || dm.mx < 30 || dm.mn < 10) return null; // revestimientos chicos no llevan niveladores
+  const c = lineCalc(it); const m2 = c ? c.m2 : 0; const np = nivPorM2(dm), pm2 = np.v;
   const torn = Math.ceil(m2 * pm2 * 1.05 - 1e-9);
-  return {pm2, m2, torn, bolsas: torn ? Math.ceil(torn/NIV_TORN_U - 1e-9) : 0, tuerNec: Math.ceil(Math.min(m2, NIV_DIA_M2) * pm2 - 1e-9)};
+  return {pm2, src: np.src, m2, torn, bolsas: torn ? Math.ceil(torn/NIV_TORN_U - 1e-9) : 0, tuerNec: Math.ceil(Math.min(m2, NIV_DIA_M2) * pm2 - 1e-9)};
 }
 // Orden fijo de Acompañamiento: pegamentos en este orden, después pastinas, tornillos y tuercas
 const ACOMP_ORDEN = ["92-0021","92-0102","92-0126","92-0151","92-0143"];
@@ -1134,9 +1140,9 @@ function openCot(focusCode){
   const nivHtml = (it,i)=>{ const nv = nivCalc(it); if (!nv) return "";
     const tu = Math.min(nv.tuerNec, nv.torn), tb = tu ? Math.max(1, Math.ceil(tu/NIV_TUER_U - 1e-9)) : 0;
     return `<label class="chk pegc" style="margin-top:8px"><input type="checkbox" data-niv="${i}" ${it.niv?"checked":""}> Agregar niveladores</label>
-      ${nv.torn?`<div class="nivt"><div><b>Tornillos de anclaje</b><span>${fmt(nv.torn,0)} u. → <b>${nv.bolsas} ${nv.bolsas===1?"bolsa":"bolsas"} de 125</b></span><small>Se usa uno por nivelador y queda en el piso.</small></div>
-        <div><b>Tuercas</b><span>${fmt(tu,0)} u. → <b>${tb} ${tb===1?"bolsa":"bolsas"} de 40</b></span><small>Se reutilizan: alcanzan para ~${NIV_DIA_M2} m² por día de colocación.</small></div></div>`:""}
-      <div class="pegs">${fmt(nv.pm2,1)} niveladores por m² para este formato (tabla oficial de fabricante) · +5%</div>`; };
+      ${nv.torn?`<div class="nivt"><div><b>Tornillos de anclaje</b><span>${fmt(nv.torn,0)} u. → <b>${nv.bolsas} ${nv.bolsas===1?"bolsa":"bolsas"} de 125</b></span><small>Uno por nivelador; es descartable.</small></div>
+        <div><b>Tuercas</b><span>${fmt(tu,0)} u. → <b>${tb} ${tb===1?"bolsa":"bolsas"} de 40</b></span><small>Reutilizables: calculadas para ~${NIV_DIA_M2} m² por día de colocación.</small></div></div>`:""}
+      <div class="pegs">${fmt(nv.pm2,1)} tornillos por m² para este formato (${nv.src}) · +5% · junta mínima 2 mm con separadores</div>`; };
   const virtHtml = ()=>{ const v = virtuales(); if (!v.length) return "";
     return `<div class="orgt" style="margin-top:12px">Materiales calculados (pegamento, pastina y niveladores)</div>` + v.map(it=>{ const c = lineCalc(it);
       return `<div class="ci virt"><div class="t">${esc(c?c.p.nombre:it.code)}</div><div class="calc">${c?calcHtml(c):`<span class="warn">No figura en el stock de hoy.</span>`}</div></div>`; }).join(""); };
